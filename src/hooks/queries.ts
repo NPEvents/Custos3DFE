@@ -1,4 +1,4 @@
-import type { PrintStatus, ProductListQuery } from '../contract';
+import type { OrderListQuery, OrderStatus, PrintStatus, ProductListQuery, SalesQuery } from '../contract';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../services/api';
 
@@ -12,6 +12,10 @@ export const keys = {
   productList: (q: ProductListQuery) => ['products', 'list', q] as const,
   product: (id: string) => ['products', 'detail', id] as const,
   history: (id: string) => ['products', 'detail', id, 'history'] as const,
+  orders: ['orders'] as const,
+  orderList: (q: OrderListQuery) => ['orders', 'list', q] as const,
+  order: (id: string) => ['orders', 'detail', id] as const,
+  sales: (q: SalesQuery) => ['orders', 'sales', q] as const,
 };
 
 export const useDashboard = () => useQuery({ queryKey: keys.dashboard, queryFn: api.dashboard });
@@ -43,6 +47,27 @@ export function useSetPrintStatus() {
   const invalidate = useInvalidateAll();
   return useMutation({
     mutationFn: ({ id, status }: { id: string; status: PrintStatus }) => api.products.setStatus(id, status),
+    onSuccess: () => invalidate(),
+  });
+}
+
+export const useOrders = (q: OrderListQuery) =>
+  useQuery({ queryKey: keys.orderList(q), queryFn: () => api.orders.list(q), placeholderData: keepPreviousData });
+export const useOrder = (id: string | undefined) =>
+  useQuery({ queryKey: keys.order(id ?? ''), queryFn: () => api.orders.get(id!), enabled: !!id });
+export const useSales = (q: SalesQuery) =>
+  useQuery({ queryKey: keys.sales(q), queryFn: () => api.sales(q), placeholderData: keepPreviousData });
+
+/** Invalida encomendas e vendas (a lista de vendas também usa a chave «orders»). */
+export function useInvalidateOrders() {
+  const qc = useQueryClient();
+  return () => qc.invalidateQueries({ queryKey: keys.orders });
+}
+
+export function useSetOrderStatus() {
+  const invalidate = useInvalidateOrders();
+  return useMutation({
+    mutationFn: ({ id, status }: { id: string; status: OrderStatus }) => api.orders.setStatus(id, status),
     onSuccess: () => invalidate(),
   });
 }

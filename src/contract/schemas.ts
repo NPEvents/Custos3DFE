@@ -219,3 +219,80 @@ export const productListQuerySchema = z.object({
 });
 export type ProductListQuery = z.input<typeof productListQuerySchema>;
 export type ProductListParams = z.output<typeof productListQuerySchema>;
+
+// ---------------------------------------------------------------------------
+// Encomendas e vendas
+// ---------------------------------------------------------------------------
+
+export const ORDER_STATUSES = ['pending', 'printing', 'ready', 'sold'] as const;
+export type OrderStatus = (typeof ORDER_STATUSES)[number];
+
+export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
+  pending: 'Por imprimir',
+  printing: 'Em impressão',
+  ready: 'Pronta para venda',
+  sold: 'Vendida',
+};
+
+export const CONTACT_SOURCES = ['instagram', 'kiosk', 'in_person', 'other'] as const;
+export type ContactSource = (typeof CONTACT_SOURCES)[number];
+
+export const CONTACT_SOURCE_LABELS: Record<ContactSource, string> = {
+  instagram: 'Instagram',
+  kiosk: 'Quiosque',
+  in_person: 'Pessoalmente / via amigo',
+  other: 'Outro',
+};
+
+export const orderItemInputSchema = z.object({
+  /** Linha já existente (edição): mantém o estado «impresso». */
+  id: z.uuid().nullish(),
+  productId: z.uuid('Selecione um produto.'),
+  quantity: z.number().int('Quantidade inteira.').min(1, 'A quantidade mínima é 1.').max(10_000, 'Quantidade demasiado elevada.').default(1),
+  /** Preço unitário praticado (por omissão o preço do produto; editável para descontos). */
+  unitPriceCents: money('O preço'),
+});
+export type OrderItemInput = z.input<typeof orderItemInputSchema>;
+
+export const orderInputSchema = z.object({
+  customerName: trimmed('O nome do cliente', 160),
+  contactSource: z.enum(CONTACT_SOURCES, { error: 'Indique a fonte de contacto.' }),
+  orderDate: z.iso.date('Data inválida.'),
+  notes: optionalText(2000),
+  items: z.array(orderItemInputSchema).min(1, 'Adicione pelo menos um produto.').max(200, 'Demasiados produtos.'),
+});
+export type OrderInput = z.input<typeof orderInputSchema>;
+
+export const orderItemPrintedSchema = z.object({ printed: z.boolean({ error: 'Indique true ou false.' }) });
+
+export const orderStatusInputSchema = z.object({
+  status: z.enum(ORDER_STATUSES, { error: 'Estado inválido. Valores permitidos: pending, printing, ready, sold.' }),
+});
+
+export const orderListQuerySchema = z.object({
+  search: z.string().trim().max(200).optional(),
+  status: z.enum(ORDER_STATUSES).optional(),
+  /** Por omissão a lista de encomendas exclui as vendidas (essas aparecem em Vendas). */
+  includeSold: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
+  from: z.iso.date().optional(),
+  to: z.iso.date().optional(),
+  sortBy: z.enum(['number', 'orderDate', 'customerName', 'total', 'status', 'soldAt']).default('orderDate'),
+  sortDir: z.enum(['asc', 'desc']).default('desc'),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(200).default(25),
+});
+export type OrderListQuery = z.input<typeof orderListQuerySchema>;
+export type OrderListParams = z.output<typeof orderListQuerySchema>;
+
+export const salesQuerySchema = z.object({
+  search: z.string().trim().max(200).optional(),
+  /** Período pela data da venda (AAAA-MM-DD, inclusivo). */
+  from: z.iso.date().optional(),
+  to: z.iso.date().optional(),
+  sortBy: z.enum(['soldAt', 'number', 'customerName', 'total', 'profit']).default('soldAt'),
+  sortDir: z.enum(['asc', 'desc']).default('desc'),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(200).default(25),
+});
+export type SalesQuery = z.input<typeof salesQuerySchema>;
+export type SalesParams = z.output<typeof salesQuerySchema>;

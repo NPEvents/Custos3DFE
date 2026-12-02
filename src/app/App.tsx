@@ -7,6 +7,10 @@ import { PrintersPage } from '../features/printers/PrintersPage';
 import { ProductDetailPage } from '../features/products/ProductDetailPage';
 import { ProductFormPage } from '../features/products/ProductFormPage';
 import { ProductsPage } from '../features/products/ProductsPage';
+import { OrderDetailPage } from '../features/orders/OrderDetailPage';
+import { OrderFormPage } from '../features/orders/OrderFormPage';
+import { OrdersPage } from '../features/orders/OrdersPage';
+import { SalesPage } from '../features/sales/SalesPage';
 import { SalesSettingsPage } from '../features/settings/SalesSettingsPage';
 import { Layout } from './Layout';
 import SearchOffRounded from '@mui/icons-material/SearchOffRounded';
@@ -35,6 +39,11 @@ const router = createBrowserRouter([
       { path: '/produtos/novo', element: <ProductFormPage /> },
       { path: '/produtos/:id', element: <ProductDetailPage /> },
       { path: '/produtos/:id/editar', element: <ProductFormPage /> },
+      { path: '/encomendas', element: <OrdersPage /> },
+      { path: '/encomendas/nova', element: <OrderFormPage /> },
+      { path: '/encomendas/:id', element: <OrderDetailPage /> },
+      { path: '/encomendas/:id/editar', element: <OrderFormPage /> },
+      { path: '/vendas', element: <SalesPage /> },
       { path: '/parametros/impressoras', element: <PrintersPage /> },
       { path: '/parametros/filamentos', element: <FilamentsPage /> },
       { path: '/parametros/venda', element: <SalesSettingsPage /> },

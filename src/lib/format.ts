@@ -65,3 +65,18 @@ export function centsOr(input: string, fallbackCents: number): number {
   const n = eurosTextToCents(input);
   return n === null ? fallbackCents : n;
 }
+
+/** Número de encomenda legível: 12 → «#0012». */
+export const formatOrderNumber = (n: number): string => `#${String(n).padStart(4, '0')}`;
+
+/** Data AAAA-MM-DD (sem horas) → dd/mm/aa, sem efeitos de fuso horário. */
+export function formatYmd(ymd: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd);
+  return m ? `${m[3]}/${m[2]}/${m[1]!.slice(2)}` : ymd;
+}
+
+/** Hoje em AAAA-MM-DD (hora local). */
+export function todayYmd(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}

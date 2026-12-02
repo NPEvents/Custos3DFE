@@ -4,7 +4,9 @@ import GridViewOutlined from '@mui/icons-material/GridViewOutlined';
 import LayersOutlined from '@mui/icons-material/LayersOutlined';
 import MenuRounded from '@mui/icons-material/MenuRounded';
 import PercentRounded from '@mui/icons-material/PercentRounded';
+import PaidOutlined from '@mui/icons-material/PaidOutlined';
 import PrintOutlined from '@mui/icons-material/PrintOutlined';
+import ReceiptLongOutlined from '@mui/icons-material/ReceiptLongOutlined';
 import ViewInArOutlined from '@mui/icons-material/ViewInArOutlined';
 import {
   Box,
@@ -33,6 +35,8 @@ interface NavItem {
 const mainNav: NavItem[] = [
   { to: '/', label: 'Dashboard', icon: <GridViewOutlined />, end: true },
   { to: '/produtos', label: 'Produtos', icon: <ViewInArOutlined /> },
+  { to: '/encomendas', label: 'Encomendas', icon: <ReceiptLongOutlined /> },
+  { to: '/vendas', label: 'Vendas', icon: <PaidOutlined /> },
 ];
 const paramNav: NavItem[] = [
   { to: '/parametros/impressoras', label: 'Impressoras', icon: <PrintOutlined /> },
@@ -164,6 +168,14 @@ function useCrumbs(): Array<{ label: string; to?: string }> {
       return [{ label: 'Produtos', to: '/produtos' }, { label: 'Detalhe', to: `/produtos/${parts[1]}` }, { label: 'Editar' }];
     return [{ label: 'Produtos', to: '/produtos' }, { label: 'Detalhe' }];
   }
+  if (parts[0] === 'encomendas') {
+    if (parts.length === 1) return [{ label: 'Encomendas' }];
+    if (parts[1] === 'nova') return [{ label: 'Encomendas', to: '/encomendas' }, { label: 'Nova encomenda' }];
+    if (UUID.test(parts[1]) && parts[2] === 'editar')
+      return [{ label: 'Encomendas', to: '/encomendas' }, { label: 'Detalhe', to: `/encomendas/${parts[1]}` }, { label: 'Editar' }];
+    return [{ label: 'Encomendas', to: '/encomendas' }, { label: 'Detalhe' }];
+  }
+  if (parts[0] === 'vendas') return [{ label: 'Vendas' }];
   if (parts[0] === 'parametros') {
     const names: Record<string, string> = { impressoras: 'Impressoras', filamentos: 'Filamentos', venda: 'Venda' };
     return [{ label: 'Parâmetros' }, { label: names[parts[1] ?? ''] ?? '' }];

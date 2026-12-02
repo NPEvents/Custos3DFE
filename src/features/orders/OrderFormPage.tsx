@@ -1,0 +1,401 @@
+import AddRounded from '@mui/icons-material/AddRounded';
+import ArrowBackRounded from '@mui/icons-material/ArrowBackRounded';
+import CheckRounded from '@mui/icons-material/CheckRounded';
+import DeleteOutlineRounded from '@mui/icons-material/DeleteOutlineRounded';
+import RemoveRounded from '@mui/icons-material/RemoveRounded';
+import ReplayRounded from '@mui/icons-material/ReplayRounded';
+import ShoppingBagOutlined from '@mui/icons-material/ShoppingBagOutlined';
+import { Alert, Box, Button, Card, Divider, IconButton, Stack, TextField, ToggleButton, ToggleButtonGroup, Tooltip, Typography } from '@mui/material';
+import { useMutation } from '@tanstack/react-query';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { CONTACT_SOURCE_LABELS, CONTACT_SOURCES, orderInputSchema, type CatalogProductDto, type ContactSource, type OrderDto } from '../../contract';
+import { DateField } from '../../components/DateField';
+import { contactSourceIcon } from '../../components/orderStatus';
+import { ProductImage } from '../../components/ProductImage';
+import { ProductSearch } from '../../components/ProductSearch';
+import { useToast } from '../../components/toast';
+import { ErrorState, FormField, LoadingState, PageHeader, SectionCard } from '../../components/ui';
+import { useInvalidateOrders, useOrder } from '../../hooks/queries';
+import { apiFieldErrors, validate, type FieldErrors } from '../../lib/forms';
+import { centsToInputText, eurosTextToCents, formatCents, formatOrderNumber, todayYmd } from '../../lib/format';
+import { api, errorMessage } from '../../services/api';
+import { tokens } from '../../theme/theme';
+
+interface Line {
+  key: string;
+  /** id da linha existente (edição) — mantém o estado «impresso». */
+  id?: string;
+  productId: string;
+  productName: string;
+  imageUrl: string | null;
+  /** Preço atual do produto (null se o produto já não existir). */
+  catalogPriceCents: number | null;
+  costCents: number;
+  quantity: string;
+  price: string;
+  printed: boolean;
+}
+
+let keySeq = 0;
+const lineKey = () => `l${++keySeq}`;
+
+const lineFromCatalog = (p: CatalogProductDto): Line => ({
+  key: lineKey(),
+  productId: p.id,
+  productName: p.name,
+  imageUrl: p.imageUrl,
+  catalogPriceCents: p.priceCents,
+  costCents: p.costCents,
+  quantity: '',
+  price: '',
+  printed: false,
+});
+
+const linesFromOrder = (o: OrderDto): Line[] =>
+  o.items.map((i) => ({
+    key: lineKey(),
+    id: i.id,
+    productId: i.productId ?? '',
+    productName: i.productName,
+    imageUrl: i.productImageUrl,
+    catalogPriceCents: i.catalogPriceCents,
+    costCents: i.unitCostCents,
+    quantity: String(i.quantity),
+    // Mantém sempre o preço registado (o preço do catálogo pode ter mudado entretanto)
+    price: centsToInputText(i.unitPriceCents),
+    printed: i.printed,
+  }));
+
+/** Quantidade vazia = 1 (placeholder); preço vazio = preço do produto (placeholder). */
+const qtyOf = (l: Line) => (l.quantity.trim() === '' ? 1 : Number(l.quantity));
+const priceOf = (l: Line) => (l.price.trim() === '' ? (l.catalogPriceCents ?? Number.NaN) : (eurosTextToCents(l.price) ?? Number.NaN));
+
+export function OrderFormPage() {
+  const { id } = useParams();
+  const isEdit = !!id;
+  const navigate = useNavigate();
+  const toast = useToast();
+  const invalidate = useInvalidateOrders();
+  const existing = useOrder(id);
+
+  const [customerName, setCustomerName] = useState('');
+  const [contactSource, setContactSource] = useState<ContactSource | ''>('');
+  const [orderDate, setOrderDate] = useState(todayYmd());
+  const [notes, setNotes] = useState('');
+  const [lines, setLines] = useState<Line[]>([]);
+  const [errors, setErrors] = useState<FieldErrors>({});
+  const initialized = useRef(false);
+
+  useEffect(() => {
+    if (isEdit && existing.data && !initialized.current) {
+      const o = existing.data;
+      setCustomerName(o.customerName);
+      setContactSource(o.contactSource);
+      setOrderDate(o.orderDate);
+      setNotes(o.notes ?? '');
+      setLines(linesFromOrder(o));
+      initialized.current = true;
+    }
+  }, [isEdit, existing.data]);
+
+  const sold = existing.data?.status === 'sold';
+
+  const addProduct = (p: CatalogProductDto) => {
+    setLines((ls) => {
+      // Produto já na encomenda (linha nova e com o mesmo preço): soma 1 à quantidade
+      const same = ls.find((l) => l.productId === p.id && !l.printed && l.price.trim() === '');
+      if (same) return ls.map((l) => (l === same ? { ...l, quantity: String(qtyOf(l) + 1) } : l));
+      return [...ls, lineFromCatalog(p)];
+    });
+    setErrors((e) => ({ ...e, items: '' }));
+  };
+  const update = (key: string, patch: Partial<Line>) => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
+  const remove = (key: string) => setLines((ls) => ls.filter((l) => l.key !== key));
+
+  const totals = useMemo(() => {
+    let total = 0;
+    let cost = 0;
+    let units = 0;
+    let valid = true;
+    for (const l of lines) {
+      const q = qtyOf(l);
+      const p = priceOf(l);
+      if (!Number.isInteger(q) || q < 1 || Number.isNaN(p) || p < 0) {
+        valid = false;
+        continue;
+      }
+      total += q * p;
+      cost += q * l.costCents;
+      units += q;
+    }
+    return { total, cost, profit: total - cost, units, valid };
+  }, [lines]);
+
+  const payload = () => ({
+    customerName,
+    contactSource: contactSource || (undefined as unknown as ContactSource),
+    orderDate,
+    notes: notes || null,
+    items: lines.map((l) => ({ id: l.id ?? null, productId: l.productId, quantity: qtyOf(l), unitPriceCents: priceOf(l) })),
+  });
+
+  const mutation = useMutation({
+    mutationFn: (b: ReturnType<typeof payload>) => (isEdit ? api.orders.update(id!, b) : api.orders.create(b)),
+    onSuccess: async (o) => {
+      toast.success(isEdit ? 'Encomenda atualizada.' : `Encomenda ${formatOrderNumber(o.number)} criada.`);
+      await invalidate();
+      navigate(`/encomendas/${o.id}`, { replace: true });
+    },
+    onError: (e) => {
+      setErrors(apiFieldErrors(e));
+      toast.error(errorMessage(e));
+    },
+  });
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (mutation.isPending || sold) return;
+    const b = payload();
+    const { errors: errs } = validate(orderInputSchema, b);
+    // Erros das linhas: agregados numa mensagem
+    const lineErr = Object.keys(errs).find((k) => k === 'items') ? errs.items : undefined;
+    if (!totals.valid) errs.items = 'Verifique as quantidades (inteiro ≥ 1) e os preços dos produtos.';
+    else if (lineErr) errs.items = lineErr;
+    setErrors(errs);
+    if (Object.keys(errs).length > 0) {
+      toast.error('Corrija os campos assinalados.');
+      return;
+    }
+    mutation.mutate(b);
+  };
+
+  if (isEdit && existing.isLoading) return <LoadingState />;
+  if (isEdit && existing.error) return <ErrorState message={errorMessage(existing.error)} onRetry={() => existing.refetch()} />;
+
+  return (
+    <>
+      <PageHeader
+        title={isEdit && existing.data ? `Editar encomenda ${formatOrderNumber(existing.data.number)}` : 'Nova encomenda'}
+        subtitle="Escolha os produtos do catálogo; o preço vem do produto e pode ser ajustado (desconto ou acréscimo)."
+        actions={
+          <Button variant="outlined" startIcon={<ArrowBackRounded />} component={Link} to={isEdit ? `/encomendas/${id}` : '/encomendas'}>
+            {isEdit ? 'Voltar à encomenda' : 'Voltar'}
+          </Button>
+        }
+      />
+
+      {sold && (
+        <Alert severity="info" sx={{ mb: 2.5, borderRadius: 3 }}>
+          Esta encomenda já foi vendida e não pode ser alterada. Para a editar, anule primeiro a venda em Vendas.
+        </Alert>
+      )}
+
+      <Box component="form" onSubmit={submit} noValidate sx={{ display: 'grid', gap: 2.5, gridTemplateColumns: { xs: '1fr', lg: 'minmax(0, 1fr) 360px' }, alignItems: 'start' }}>
+        <Stack spacing={2.5} sx={{ minWidth: 0 }}>
+          <SectionCard title="Cliente">
+            <Stack spacing={2.5}>
+              <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: '1fr 220px' } }}>
+                <FormField
+                  label="Nome de quem encomendou"
+                  placeholder="Ex.: Ana Silva"
+                  autoFocus={!isEdit}
+                  value={customerName}
+                  onChange={(e) => setCustomerName(e.target.value)}
+                  error={!!errors.customerName}
+                  helperText={errors.customerName}
+                />
+                <Box>
+                  <Typography component="div" variant="body2" sx={{ fontWeight: 500, mb: 0.75 }}>
+                    Data da encomenda
+                  </Typography>
+                  <DateField aria-label="Data da encomenda" value={orderDate} onChange={(v) => setOrderDate(v || todayYmd())} />
+                  {errors.orderDate && (
+                    <Typography variant="caption" color="error" sx={{ mt: 0.75, display: 'block' }}>
+                      {errors.orderDate}
+                    </Typography>
+                  )}
+                </Box>
+              </Box>
+              <Box>
+                <Typography component="div" variant="body2" sx={{ fontWeight: 500, mb: 0.75 }} id="contact-source-label">
+                  Fonte de contacto
+                </Typography>
+                <ToggleButtonGroup
+                  exclusive
+                  value={contactSource}
+                  onChange={(_, v: ContactSource | null) => v && setContactSource(v)}
+                  aria-labelledby="contact-source-label"
+                  sx={{ flexWrap: 'wrap', gap: 1, '& .MuiToggleButtonGroup-grouped': { border: `1px solid ${tokens.border} !important`, borderRadius: '10px !important', m: 0 } }}
+                >
+                  {CONTACT_SOURCES.map((s) => (
+                    <ToggleButton
+                      key={s}
+                      value={s}
+                      sx={{
+                        textTransform: 'none',
+                        gap: 1,
+                        px: 2,
+                        color: 'text.secondary',
+                        bgcolor: 'background.paper',
+                        '&.Mui-selected': { bgcolor: tokens.primarySoft, color: 'text.primary', borderColor: `${tokens.primary} !important` },
+                        '&.Mui-selected:hover': { bgcolor: tokens.primarySoft },
+                      }}
+                    >
+                      {contactSourceIcon[s]}
+                      {CONTACT_SOURCE_LABELS[s]}
+                    </ToggleButton>
+                  ))}
+                </ToggleButtonGroup>
+                {errors.contactSource && (
+                  <Typography variant="caption" color="error" sx={{ mt: 0.75, display: 'block' }}>
+                    {errors.contactSource}
+                  </Typography>
+                )}
+              </Box>
+              <FormField label="Notas (opcional)" placeholder="Ex.: entregar até sexta, cor preferida…" multiline minRows={2} value={notes} onChange={(e) => setNotes(e.target.value)} />
+            </Stack>
+          </SectionCard>
+
+          <SectionCard title="Produtos" subtitle="Pesquise e adicione produtos já registados na aplicação.">
+            {!sold && <ProductSearch onSelect={addProduct} error={errors.items || undefined} />}
+            {lines.length === 0 ? (
+              <Stack sx={{ alignItems: 'center', py: 4, color: 'text.secondary', gap: 1 }}>
+                <ShoppingBagOutlined />
+                <Typography variant="body2">Ainda não adicionou produtos.</Typography>
+              </Stack>
+            ) : (
+              <Stack divider={<Divider />} sx={{ mt: 2 }}>
+                {lines.map((l) => {
+                  const q = qtyOf(l);
+                  const unit = priceOf(l);
+                  const diff = l.catalogPriceCents !== null && !Number.isNaN(unit) && l.catalogPriceCents > 0 ? (unit - l.catalogPriceCents) / l.catalogPriceCents : 0;
+                  const priceCustom = l.price.trim() !== '';
+                  return (
+                    <Box key={l.key} sx={{ display: 'grid', gap: 1.5, py: 1.5, alignItems: 'center', gridTemplateColumns: { xs: '44px 1fr auto', md: '44px minmax(0,1fr) 130px 150px 100px 40px' } }}>
+                      <ProductImage url={l.imageUrl} alt={l.productName} size={44} />
+                      <Box sx={{ minWidth: 0 }}>
+                        <Typography variant="body2" sx={{ fontWeight: 500 }} noWrap>
+                          {l.productName}
+                        </Typography>
+                        <Typography variant="caption" component="div" noWrap>
+                          {l.catalogPriceCents === null ? 'Produto eliminado do catálogo' : `Preço do produto: ${formatCents(l.catalogPriceCents)}`}
+                          {l.printed && (
+                            <Box component="span" sx={{ ml: 1, color: 'success.main', fontWeight: 500 }}>
+                              <CheckRounded sx={{ fontSize: 13, verticalAlign: '-2px' }} /> impresso
+                            </Box>
+                          )}
+                        </Typography>
+                      </Box>
+
+                      {/* Quantidade */}
+                      <Stack direction="row" sx={{ alignItems: 'center', gridColumn: { xs: '2', md: 'auto' } }}>
+                        <IconButton size="small" aria-label="Diminuir quantidade" disabled={sold || q <= 1} onClick={() => update(l.key, { quantity: String(Math.max(1, q - 1)) })}>
+                          <RemoveRounded fontSize="small" />
+                        </IconButton>
+                        <TextField
+                          size="small"
+                          value={l.quantity}
+                          placeholder="1"
+                          disabled={sold}
+                          onChange={(e) => update(l.key, { quantity: e.target.value.replace(/[^\d]/g, '') })}
+                          slotProps={{ htmlInput: { inputMode: 'numeric', 'aria-label': `Quantidade de ${l.productName}`, style: { textAlign: 'center' } } }}
+                          sx={{ width: 56 }}
+                        />
+                        <IconButton size="small" aria-label="Aumentar quantidade" disabled={sold} onClick={() => update(l.key, { quantity: String(q + 1) })}>
+                          <AddRounded fontSize="small" />
+                        </IconButton>
+                      </Stack>
+
+                      {/* Preço unitário */}
+                      <Box sx={{ gridColumn: { xs: '2 / 4', md: 'auto' } }}>
+                        <TextField
+                          size="small"
+                          fullWidth
+                          value={l.price}
+                          placeholder={l.catalogPriceCents === null ? '0,00' : centsToInputText(l.catalogPriceCents)}
+                          disabled={sold}
+                          onChange={(e) => update(l.key, { price: e.target.value })}
+                          error={Number.isNaN(unit)}
+                          slotProps={{
+                            htmlInput: { inputMode: 'decimal', 'aria-label': `Preço unitário de ${l.productName} (€)` },
+                            input: {
+                              endAdornment: priceCustom && l.catalogPriceCents !== null && !sold ? (
+                                <Tooltip title="Repor o preço do produto">
+                                  <IconButton size="small" edge="end" onClick={() => update(l.key, { price: '' })} aria-label="Repor o preço do produto">
+                                    <ReplayRounded sx={{ fontSize: 16 }} />
+                                  </IconButton>
+                                </Tooltip>
+                              ) : undefined,
+                            },
+                          }}
+                        />
+                        {priceCustom && diff !== 0 && Number.isFinite(diff) && (
+                          <Typography variant="caption" sx={{ color: diff < 0 ? 'warning.main' : 'success.main', fontWeight: 500 }}>
+                            {diff < 0 ? 'Desconto' : 'Acréscimo'} {Math.abs(Math.round(diff * 100))}%
+                          </Typography>
+                        )}
+                      </Box>
+
+                      <Typography className="tabular" sx={{ fontWeight: 600, textAlign: 'right', display: { xs: 'none', md: 'block' } }}>
+                        {Number.isNaN(unit) ? '—' : formatCents(q * unit)}
+                      </Typography>
+                      <Tooltip title="Remover da encomenda">
+                        <span style={{ gridColumn: 'auto', gridRow: '1' }}>
+                          <IconButton aria-label={`Remover ${l.productName}`} disabled={sold} onClick={() => remove(l.key)} sx={{ color: 'text.secondary' }}>
+                            <DeleteOutlineRounded fontSize="small" />
+                          </IconButton>
+                        </span>
+                      </Tooltip>
+                    </Box>
+                  );
+                })}
+              </Stack>
+            )}
+          </SectionCard>
+        </Stack>
+
+        <Box sx={{ position: { lg: 'sticky' }, top: { lg: tokens.topbarHeight + 24 } }}>
+          <Card>
+            <Box sx={{ px: 2.5, pt: 2.5, pb: 2 }}>
+              <Typography variant="h3" component="h2">
+                Resumo da encomenda
+              </Typography>
+              <Typography variant="subtitle2" sx={{ mt: 0.25 }}>
+                {totals.units === 1 ? '1 artigo' : `${totals.units} artigos`} · {lines.length === 1 ? '1 produto' : `${lines.length} produtos`}
+              </Typography>
+            </Box>
+            <Divider />
+            <Stack sx={{ px: 2.5, py: 1.5 }} spacing={1.1}>
+              <Stack direction="row" sx={{ justifyContent: 'space-between' }}>
+                <Typography variant="body2">Total</Typography>
+                <Typography className="tabular" sx={{ fontWeight: 600, fontSize: '1.15rem' }}>
+                  {formatCents(totals.total)}
+                </Typography>
+              </Stack>
+              <Stack direction="row" sx={{ justifyContent: 'space-between' }}>
+                <Typography variant="body2" color="text.secondary">
+                  Custo de produção
+                </Typography>
+                <Typography variant="body2" className="tabular">
+                  {formatCents(totals.cost)}
+                </Typography>
+              </Stack>
+              <Stack direction="row" sx={{ justifyContent: 'space-between' }}>
+                <Typography variant="body2" color="text.secondary">
+                  Ganho estimado
+                </Typography>
+                <Typography variant="body2" className="tabular" sx={{ fontWeight: 600, color: totals.profit < 0 ? 'error.main' : 'success.main' }}>
+                  {formatCents(totals.profit)}
+                </Typography>
+              </Stack>
+            </Stack>
+          </Card>
+          <Button type="submit" variant="contained" fullWidth size="large" disabled={mutation.isPending || sold} sx={{ mt: 2, minHeight: 48, fontSize: '1rem' }}>
+            {mutation.isPending ? 'A guardar…' : isEdit ? 'Guardar alterações' : 'Criar encomenda'}
+          </Button>
+        </Box>
+      </Box>
+    </>
+  );
+}

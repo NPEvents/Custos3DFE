@@ -1,5 +1,13 @@
 import type {
   ApiErrorBody,
+  CatalogProductDto,
+  OrderDto,
+  OrderInput,
+  OrderListDto,
+  OrderListQuery,
+  OrderStatus,
+  SalesListDto,
+  SalesQuery,
   CalculationHistoryDto,
   DashboardSummaryDto,
   FilamentCreateInput,
@@ -95,6 +103,22 @@ export const api = {
     movements: (id: string) => request<StockMovementDto[]>('GET', `/api/filaments/${id}/stock-movements`),
     addMovement: (id: string, b: StockMovementInput) => request<{ filament: FilamentDto }>('POST', `/api/filaments/${id}/stock-movements`, b),
   },
+
+  catalog: (search: string, limit = 8, signal?: AbortSignal) =>
+    request<CatalogProductDto[]>('GET', `/api/catalog/products${qs({ search, limit })}`, undefined, signal),
+
+  orders: {
+    list: (q: OrderListQuery) => request<OrderListDto>('GET', `/api/orders${qs(q)}`),
+    get: (id: string) => request<OrderDto>('GET', `/api/orders/${id}`),
+    create: (b: OrderInput) => request<OrderDto>('POST', '/api/orders', b),
+    update: (id: string, b: OrderInput) => request<OrderDto>('PUT', `/api/orders/${id}`, b),
+    remove: (id: string) => request<void>('DELETE', `/api/orders/${id}`),
+    setStatus: (id: string, status: OrderStatus) => request<OrderDto>('PATCH', `/api/orders/${id}/status`, { status }),
+    setItemPrinted: (id: string, itemId: string, printed: boolean) =>
+      request<OrderDto>('PATCH', `/api/orders/${id}/items/${itemId}/printed`, { printed }),
+  },
+
+  sales: (q: SalesQuery) => request<SalesListDto>('GET', `/api/sales${qs(q)}`),
 
   products: {
     list: (q: ProductListQuery) => request<ProductListDto>('GET', `/api/products${qs(q)}`),

@@ -1,6 +1,6 @@
 // ⚠️ Ficheiro gerado por `npm run sync-contract` a partir de backend/src/contract. Não editar aqui.
 /** Tipos das respostas da API (JSON). */
-import type { MovementType, PrintStatus, StockStatus } from './schemas.js';
+import type { ContactSource, MovementType, OrderStatus, PrintStatus, StockStatus } from './schemas.js';
 
 export interface ApiErrorBody {
   error: {
@@ -163,4 +163,78 @@ export interface DashboardSummaryDto {
 export interface SystemStatusDto {
   /** Última cópia de segurança feita por este computador (null = ainda nenhuma). */
   lastBackupAt: string | null;
+}
+
+export interface OrderItemDto {
+  id: string;
+  productId: string | null;
+  productName: string;
+  /** URL da imagem do produto (se o produto ainda existir e tiver imagem). */
+  productImageUrl: string | null;
+  quantity: number;
+  unitPriceCents: number;
+  unitCostCents: number;
+  /** Preço atual do produto no catálogo (para mostrar desconto/acréscimo). null se o produto já não existir. */
+  catalogPriceCents: number | null;
+  lineTotalCents: number;
+  printed: boolean;
+  printedAt: string | null;
+}
+
+export interface OrderDto {
+  id: string;
+  number: number;
+  customerName: string;
+  contactSource: ContactSource;
+  orderDate: string;
+  status: OrderStatus;
+  notes: string | null;
+  items: OrderItemDto[];
+  itemCount: number;
+  printedCount: number;
+  totalCents: number;
+  costCents: number;
+  /** Ganho estimado = total − custo de produção. */
+  profitCents: number;
+  readyAt: string | null;
+  soldAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface OrderListDto {
+  items: OrderDto[];
+  total: number;
+  page: number;
+  pageSize: number;
+  statusCounts: Record<OrderStatus, number>;
+}
+
+export interface SalesSummaryDto {
+  salesCount: number;
+  itemsSold: number;
+  revenueCents: number;
+  costCents: number;
+  profitCents: number;
+  averageTicketCents: number;
+}
+
+export interface SalesListDto {
+  summary: SalesSummaryDto;
+  items: OrderDto[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+/** Produto como opção de catálogo (pesquisa para encomendas). */
+export interface CatalogProductDto {
+  id: string;
+  name: string;
+  imageUrl: string | null;
+  /** Preço por omissão: venda praticada ou, se não houver, preço sugerido com IVA. */
+  priceCents: number;
+  costCents: number;
+  spoolName: string;
+  spoolColorHex: string | null;
 }
