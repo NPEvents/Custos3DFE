@@ -1,11 +1,13 @@
 // Copia o contrato da API (schemas Zod + tipos) do repositório backend irmão.
-// Uso: npm run sync-contract   (requer ../backend ao lado desta pasta)
+// Uso: npm run sync-contract   (requer ../Custos3DBE ou ../backend ao lado desta pasta)
 import { copyFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const source = path.resolve(root, process.env.BACKEND_DIR ?? '../backend', 'src/contract');
+// Procura o repositório do backend ao lado deste (nome do git clone ou pasta «backend»).
+const candidates = process.env.BACKEND_DIR ? [process.env.BACKEND_DIR] : ['../Custos3DBE', '../backend'];
+const source = candidates.map((c) => path.resolve(root, c, 'src/contract')).find((p) => existsSync(p)) ?? path.resolve(root, candidates[0], 'src/contract');
 const target = path.join(root, 'src/contract');
 if (!existsSync(source)) {
   console.error(`Contrato não encontrado em ${source}. Defina BACKEND_DIR.`);
