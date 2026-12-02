@@ -16,7 +16,8 @@ export const statusIcon: Record<PrintStatus, ReactElement> = {
   failed: <HighlightOffRounded sx={{ fontSize: 16 }} />,
 };
 
-const statusColors: Record<PrintStatus, { bg: string; fg: string; border: string }> = {
+/** Cores fixas dos estados da impressão (independentes da cor principal do tema). */
+export const statusColors: Record<PrintStatus, { bg: string; fg: string; border: string }> = {
   pending: { bg: tokens.warningSoft, fg: tokens.warning, border: tokens.warningBorder },
   successful: { bg: tokens.successSoft, fg: tokens.success, border: '#b7e4cf' },
   failed: { bg: tokens.errorSoft, fg: tokens.error, border: '#f5c2c2' },
@@ -103,7 +104,16 @@ export function PrintStatusMenu({ productId, status }: { productId: string; stat
           ESTADO DA IMPRESSÃO
         </ListSubheader>
         {PRINT_STATUSES.map((s) => (
-          <MenuItem key={s} selected={s === status} disabled={s === status} onClick={() => choose(s)}>
+          <MenuItem
+            key={s}
+            selected={s === status}
+            disabled={s === status}
+            onClick={() => choose(s)}
+            sx={{
+              '& svg': { color: statusColors[s].fg },
+              '&.Mui-selected, &.Mui-selected.Mui-disabled': { bgcolor: statusColors[s].bg, color: statusColors[s].fg, opacity: 1 },
+            }}
+          >
             {statusIcon[s]}
             {PRINT_STATUS_LABELS[s]}
           </MenuItem>

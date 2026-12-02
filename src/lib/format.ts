@@ -53,3 +53,15 @@ export function toInputText(n: number | null | undefined, decimals?: number): st
 }
 
 export const centsToInputText = (cents: number | null | undefined): string => (cents === null || cents === undefined ? '' : toInputText(cents / 100, 2));
+
+/** Campo vazio → valor por omissão (o que o placeholder mostra); texto inválido → NaN. */
+export function decimalOr(input: string, fallback: number): number {
+  const n = parseDecimal(input);
+  return n === null ? fallback : n;
+}
+
+/** Euros em texto → cêntimos; campo vazio → valor por omissão (em cêntimos); inválido → NaN. */
+export function centsOr(input: string, fallbackCents: number): number {
+  const n = eurosTextToCents(input);
+  return n === null ? fallbackCents : n;
+}

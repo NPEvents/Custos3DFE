@@ -7,7 +7,7 @@ import { useToast } from '../../components/toast';
 import { DecimalField, FormField } from '../../components/ui';
 import { keys } from '../../hooks/queries';
 import { apiFieldErrors, numOrNaN, validate, type FieldErrors } from '../../lib/forms';
-import { centsToInputText, eurosTextToCents, formatPerHour, parseDecimal, toInputText } from '../../lib/format';
+import { centsOr, centsToInputText, decimalOr, eurosTextToCents, formatPerHour, parseDecimal, toInputText } from '../../lib/format';
 import { api, errorMessage } from '../../services/api';
 import { tokens } from '../../theme/theme';
 
@@ -16,16 +16,27 @@ type Form = Record<
   string
 > & { isActive: boolean };
 
+/** Valores usados quando o campo fica vazio (são os que aparecem como placeholder). */
+const DEFAULTS = {
+  initialExtraCostCents: 0,
+  lifespanYears: 3,
+  uptimePercent: 15,
+  annualMaintenanceCents: 0,
+  powerWatts: 0,
+  electricityPricePerKwh: 0.16,
+  bufferFactor: 1.3,
+};
+
 const empty: Form = {
   name: '',
   purchasePrice: '',
-  initialExtraCost: '0',
-  lifespanYears: '3',
-  uptimePercent: '15',
-  annualMaintenance: '0',
-  powerWatts: '0',
-  electricityPricePerKwh: '0,16',
-  bufferFactor: '1,3',
+  initialExtraCost: '',
+  lifespanYears: '',
+  uptimePercent: '',
+  annualMaintenance: '',
+  powerWatts: '',
+  electricityPricePerKwh: '',
+  bufferFactor: '',
   isActive: true,
 };
 
@@ -46,13 +57,13 @@ function toPayload(f: Form) {
   return {
     name: f.name,
     purchasePriceCents: numOrNaN(eurosTextToCents(f.purchasePrice)),
-    initialExtraCostCents: numOrNaN(eurosTextToCents(f.initialExtraCost)),
-    lifespanYears: numOrNaN(parseDecimal(f.lifespanYears)),
-    uptimePercent: numOrNaN(parseDecimal(f.uptimePercent)),
-    annualMaintenanceCents: numOrNaN(eurosTextToCents(f.annualMaintenance)),
-    powerWatts: numOrNaN(parseDecimal(f.powerWatts)),
-    electricityPricePerKwh: numOrNaN(parseDecimal(f.electricityPricePerKwh)),
-    bufferFactor: numOrNaN(parseDecimal(f.bufferFactor)),
+    initialExtraCostCents: centsOr(f.initialExtraCost, DEFAULTS.initialExtraCostCents),
+    lifespanYears: decimalOr(f.lifespanYears, DEFAULTS.lifespanYears),
+    uptimePercent: decimalOr(f.uptimePercent, DEFAULTS.uptimePercent),
+    annualMaintenanceCents: centsOr(f.annualMaintenance, DEFAULTS.annualMaintenanceCents),
+    powerWatts: decimalOr(f.powerWatts, DEFAULTS.powerWatts),
+    electricityPricePerKwh: decimalOr(f.electricityPricePerKwh, DEFAULTS.electricityPricePerKwh),
+    bufferFactor: decimalOr(f.bufferFactor, DEFAULTS.bufferFactor),
     isActive: f.isActive,
   };
 }
@@ -145,13 +156,13 @@ export function PrinterDialog({ open, printer, onClose }: { open: boolean; print
             <FormField label="Nome" placeholder="Ex.: Bambu Lab P1S" autoFocus {...field('name')} />
             <Box sx={{ display: 'grid', gap: 2.5, gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' } }}>
               <DecimalField label="Preço da impressora (€)" placeholder="400" {...field('purchasePrice', 'purchasePriceCents')} />
-              <DecimalField label="Custo extra inicial (€)" {...helper('initialExtraCost', 'initialExtraCostCents', 'Mods, hotend, acessórios')} />
-              <DecimalField label="Vida útil (anos)" {...field('lifespanYears')} />
-              <DecimalField label="Uptime anual (%)" {...helper('uptimePercent', 'uptimePercent', 'Percentagem de tempo em produção, ex.: 15')} />
-              <DecimalField label="Manutenção anual (€)" {...field('annualMaintenance', 'annualMaintenanceCents')} />
-              <DecimalField label="Potência (W)" {...field('powerWatts')} />
-              <DecimalField label="Preço eletricidade (€/kWh)" {...field('electricityPricePerKwh')} />
-              <DecimalField label="Fator buffer (paragens)" {...helper('bufferFactor', 'bufferFactor', 'Multiplicador para paragens, ex.: 1,3')} />
+              <DecimalField label="Custo extra inicial (€)" placeholder="0" {...helper('initialExtraCost', 'initialExtraCostCents', 'Mods, hotend, acessórios')} />
+              <DecimalField label="Vida útil (anos)" placeholder="3" {...field('lifespanYears')} />
+              <DecimalField label="Uptime anual (%)" placeholder="15" {...helper('uptimePercent', 'uptimePercent', 'Percentagem de tempo em produção, ex.: 15')} />
+              <DecimalField label="Manutenção anual (€)" placeholder="0" {...field('annualMaintenance', 'annualMaintenanceCents')} />
+              <DecimalField label="Potência (W)" placeholder="0" {...field('powerWatts')} />
+              <DecimalField label="Preço eletricidade (€/kWh)" placeholder="0,16" {...field('electricityPricePerKwh')} />
+              <DecimalField label="Fator buffer (paragens)" placeholder="1,3" {...helper('bufferFactor', 'bufferFactor', 'Multiplicador para paragens, ex.: 1,3')} />
             </Box>
             <Stack
               direction="row"

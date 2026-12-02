@@ -1,7 +1,7 @@
 import ArrowBackRounded from '@mui/icons-material/ArrowBackRounded';
 import AutoAwesomeOutlined from '@mui/icons-material/AutoAwesomeOutlined';
 import AutorenewRounded from '@mui/icons-material/AutorenewRounded';
-import { Alert, Box, Button, Card, MenuItem, Stack, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
+import { Alert, Box, Button, Card, MenuItem, Stack, ToggleButton, ToggleButtonGroup, Tooltip, Typography } from '@mui/material';
 import {
   PRINT_STATUS_LABELS,
   PRINT_STATUSES,
@@ -16,12 +16,12 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { ColorDot } from '../../components/color';
-import { statusIcon } from '../../components/status';
+import { statusColors, statusIcon } from '../../components/status';
 import { useToast } from '../../components/toast';
 import { DecimalField, ErrorState, FormField, InfoBox, LoadingState, PageHeader, SectionCard } from '../../components/ui';
 import { useFilaments, useInvalidateAll, usePrinters, useProduct } from '../../hooks/queries';
 import { apiFieldErrors, numOrNaN, validate, type FieldErrors } from '../../lib/forms';
-import { centsToInputText, eurosTextToCents, formatCents, formatDuration, formatFactor, formatGrams, formatPerHour, parseDecimal, toInputText } from '../../lib/format';
+import { centsOr, centsToInputText, eurosTextToCents, formatCents, formatDuration, formatFactor, formatGrams, formatPerHour, parseDecimal, toInputText } from '../../lib/format';
 import { api, ApiError, errorMessage } from '../../services/api';
 import { tokens } from '../../theme/theme';
 import { CalcSummary } from './CalcSummary';
@@ -47,10 +47,10 @@ const emptyForm: Form = {
   spoolId: '',
   printerId: '',
   grams: '',
-  hours: '0',
-  minutes: '0',
-  additional: '0,00',
-  laborMinutes: '0',
+  hours: '',
+  minutes: '',
+  additional: '',
+  laborMinutes: '',
   status: 'pending',
   salePrice: '',
   notes: '',
@@ -86,7 +86,7 @@ function toPayload(f: Form) {
     filamentGrams: numOrNaN(parseDecimal(f.grams)),
     printHours: int(f.hours),
     printMinutes: int(f.minutes),
-    additionalCostCents: eurosTextToCents(f.additional) ?? 0,
+    additionalCostCents: centsOr(f.additional, 0),
     laborMinutes: int(f.laborMinutes),
     actualSalePriceCents: sale,
     printStatus: f.status,
@@ -145,7 +145,7 @@ export function ProductFormPage() {
   useEffect(() => {
     const p = toPayload(form);
     const grams = parseDecimal(form.grams) ?? 0;
-    const additional = eurosTextToCents(form.additional);
+    const additional = centsOr(form.additional, 0);
     const sale = p.actualSalePriceCents;
     if (
       !p.spoolId ||
@@ -154,7 +154,6 @@ export function ProductFormPage() {
       grams < 0 ||
       [p.printHours, p.printMinutes, p.laborMinutes].some((n) => Number.isNaN(n) || n < 0) ||
       p.printMinutes > 59 ||
-      additional === null ||
       Number.isNaN(additional) ||
       additional < 0 ||
       (sale !== null && (Number.isNaN(sale) || sale < 0))
@@ -325,8 +324,8 @@ export function ProductFormPage() {
                   </MenuItem>
                 ))}
               </FormField>
-              <FormField label="Horas" {...field('hours', 'printHours')} slotProps={{ htmlInput: { inputMode: 'numeric' } }} />
-              <FormField label="Minutos" {...field('minutes', 'printMinutes', 'Entre 0 e 59')} slotProps={{ htmlInput: { inputMode: 'numeric' } }} />
+              <FormField label="Horas" placeholder="0" {...field('hours', 'printHours')} slotProps={{ htmlInput: { inputMode: 'numeric' } }} />
+              <FormField label="Minutos" placeholder="0" {...field('minutes', 'printMinutes', 'Entre 0 e 59')} slotProps={{ htmlInput: { inputMode: 'numeric' } }} />
             </Box>
             <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>
               Duração total: <b style={{ color: tokens.text }}>{formatDuration(Math.max(0, (int(form.hours) || 0) * 60 + (int(form.minutes) || 0)))}</b>
@@ -340,9 +339,10 @@ export function ProductFormPage() {
 
           <SectionCard title="Custos adicionais">
             <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' } }}>
-              <DecimalField label="Custo adicional (€)" {...field('additional', 'additionalCostCents', 'Peças, embalagem, pós-processamento')} />
+              <DecimalField label="Custo adicional (€)" placeholder="0,00" {...field('additional', 'additionalCostCents', 'Peças, embalagem, pós-processamento')} />
               <FormField
                 label="Tempo de mão de obra (min)"
+                placeholder="0"
                 {...field('laborMinutes', 'laborMinutes', 'Valor/hora definido em Parâmetros → Venda')}
                 slotProps={{ htmlInput: { inputMode: 'numeric' } }}
               />
@@ -371,8 +371,8 @@ export function ProductFormPage() {
                     px: 2,
                     color: 'text.secondary',
                     bgcolor: 'background.paper',
-                    '&.Mui-selected': { bgcolor: tokens.primarySoft, color: 'primary.main', borderColor: `${tokens.primary} !important` },
-                    '&.Mui-selected:hover': { bgcolor: tokens.primarySoft },
+                    '&.Mui-selected': { bgcolor: statusColors[s].bg, color: statusColors[s].fg, borderColor: `${statusColors[s].border} !important` },
+                    '&.Mui-selected:hover': { bgcolor: statusColors[s].bg },
                   }}
                 >
                   {statusIcon[s]}
@@ -389,15 +389,25 @@ export function ProductFormPage() {
                   <Box sx={{ flex: 1 }}>
                     <DecimalField label="Preço de venda praticado (€)" placeholder="0,00" {...field('salePrice', 'actualSalePriceCents', 'Opcional. Pode ser definido mais tarde.')} />
                   </Box>
-                  <Button
-                    variant="outlined"
-                    startIcon={<AutoAwesomeOutlined />}
-                    disabled={!preview}
-                    onClick={() => preview && setForm((f) => ({ ...f, salePrice: centsToInputText(preview.suggestedSaleWithVatCents) }))}
-                    sx={{ mt: '27px', whiteSpace: 'nowrap', flexShrink: 0 }}
+                  <Tooltip
+                    title={
+                      preview && preview.totalCostCents > 0
+                        ? `Copia o preço sugerido com IVA (${formatCents(preview.suggestedSaleWithVatCents)}) para este campo`
+                        : 'Disponível depois de indicar a bobina, a impressora e o peso consumido'
+                    }
                   >
-                    Usar sugestão
-                  </Button>
+                    <span style={{ marginTop: 27, flexShrink: 0 }}>
+                      <Button
+                        variant="outlined"
+                        startIcon={<AutoAwesomeOutlined />}
+                        disabled={!preview || preview.totalCostCents === 0}
+                        onClick={() => preview && setForm((f) => ({ ...f, salePrice: centsToInputText(preview.suggestedSaleWithVatCents) }))}
+                        sx={{ whiteSpace: 'nowrap' }}
+                      >
+                        Usar sugestão
+                      </Button>
+                    </span>
+                  </Tooltip>
                 </Stack>
                 {preview && (
                   <Typography variant="caption" component="div" sx={{ mt: 0.5 }}>

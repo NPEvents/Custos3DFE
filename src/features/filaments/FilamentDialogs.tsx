@@ -29,7 +29,7 @@ import { useToast } from '../../components/toast';
 import { DecimalField, FormField, LoadingState } from '../../components/ui';
 import { keys, useMovements } from '../../hooks/queries';
 import { apiFieldErrors, numOrNaN, validate, type FieldErrors } from '../../lib/forms';
-import { centsToInputText, eurosTextToCents, formatDateTime, formatGrams, formatNumber, parseDecimal, toInputText } from '../../lib/format';
+import { centsToInputText, decimalOr, eurosTextToCents, formatDateTime, formatGrams, formatNumber, parseDecimal, toInputText } from '../../lib/format';
 import { api, errorMessage } from '../../services/api';
 import { tokens } from '../../theme/theme';
 
@@ -100,9 +100,9 @@ const emptySpool: SpoolForm = {
   color: '',
   colorHex: null,
   pricePerKg: '',
-  efficiencyFactor: '1,1',
-  initialWeight: '1000',
-  lowStockThreshold: '100',
+  efficiencyFactor: '',
+  initialWeight: '',
+  lowStockThreshold: '',
   isActive: true,
 };
 
@@ -140,10 +140,10 @@ export function FilamentDialog({ open, filament, onClose }: { open: boolean; fil
     color: form.color || null,
     colorHex: form.colorHex,
     pricePerKgCents: numOrNaN(eurosTextToCents(form.pricePerKg)),
-    efficiencyFactor: numOrNaN(parseDecimal(form.efficiencyFactor)),
-    lowStockThresholdGrams: numOrNaN(parseDecimal(form.lowStockThreshold)),
+    efficiencyFactor: decimalOr(form.efficiencyFactor, 1.1),
+    lowStockThresholdGrams: decimalOr(form.lowStockThreshold, 100),
     isActive: form.isActive,
-    ...(filament ? {} : { initialWeightGrams: numOrNaN(parseDecimal(form.initialWeight)) }),
+    ...(filament ? {} : { initialWeightGrams: decimalOr(form.initialWeight, 1000) }),
   });
 
   const mutation = useMutation({
@@ -211,13 +211,14 @@ export function FilamentDialog({ open, filament, onClose }: { open: boolean; fil
           <FormField label="Material (opcional)" placeholder="PLA, PETG…" {...f('materialType')} />
           <FormField label="Nome da cor (opcional)" placeholder="Preto" {...f('color')} />
           <DecimalField label="Preço por kg (€)" placeholder="10,00" {...f('pricePerKg', 'pricePerKgCents')} />
-          <DecimalField label="Fator de eficiência" {...f('efficiencyFactor', 'efficiencyFactor', 'Multiplicador aplicado ao custo (ex.: 1,1)')} />
+          <DecimalField label="Fator de eficiência" placeholder="1,1" {...f('efficiencyFactor', 'efficiencyFactor', 'Multiplicador aplicado ao custo (ex.: 1,1)')} />
           <DecimalField
             label="Peso inicial (g)"
+            placeholder="1000"
             disabled={!!filament}
             {...f('initialWeight', 'initialWeightGrams', filament ? 'Para corrigir o stock, registe um movimento.' : undefined)}
           />
-          <DecimalField label="Aviso de stock baixo (g)" {...f('lowStockThreshold', 'lowStockThresholdGrams', 'Abaixo deste valor a bobina é sinalizada')} />
+          <DecimalField label="Aviso de stock baixo (g)" placeholder="100" {...f('lowStockThreshold', 'lowStockThresholdGrams', 'Abaixo deste valor a bobina é sinalizada')} />
         </Box>
         <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', px: 2, py: 1, borderRadius: 2.5, border: `1px solid ${tokens.border}`, bgcolor: 'background.paper' }}>
           <Typography component="label" htmlFor="spool-active" variant="body2">
