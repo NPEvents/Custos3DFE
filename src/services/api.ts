@@ -1,0 +1,113 @@
+import type {
+  ApiErrorBody,
+  CalculationHistoryDto,
+  DashboardSummaryDto,
+  FilamentCreateInput,
+  FilamentDto,
+  FilamentUpdateInput,
+  PrintStatus,
+  PrinterDto,
+  PrinterInput,
+  ProductDto,
+  ProductInput,
+  ProductListDto,
+  ProductListQuery,
+  ProductPreviewDto,
+  ProductPreviewInput,
+  ProductUpdateInput,
+  SalesSettingsDto,
+  SalesSettingsInput,
+  StockMovementDto,
+  StockMovementInput,
+} from '../contract';
+
+export class ApiError extends Error {
+  constructor(
+    public readonly status: number,
+    public readonly code: string,
+    message: string,
+    public readonly fields?: Record<string, string>,
+  ) {
+    super(message);
+  }
+}
+
+/** URL base da API (vazio = mesma origem). */
+export const API_BASE = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '');
+
+/** Converte URLs relativos devolvidos pela API (ex.: imagens) em absolutos. */
+export const apiUrl = (u: string | null): string | null => (u && u.startsWith('/') ? API_BASE + u : u);
+
+async function request<T>(method: string, url: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(API_BASE + url, {
+      method,
+      headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+      credentials: API_BASE ? 'include' : 'same-origin',
+      signal,
+    });
+  } catch (e) {
+    if ((e as Error).name === 'AbortError') throw e;
+    throw new ApiError(0, 'network_error', 'Não foi possível contactar o servidor. Verifique a ligação.');
+  }
+  if (res.status === 204) return undefined as T;
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    const err = (data as ApiErrorBody | null)?.error;
+    throw new ApiError(res.status, err?.code ?? 'error', err?.message ?? 'Ocorreu um erro inesperado.', err?.fields);
+  }
+  return data as T;
+}
+
+const qs = (params: Record<string, unknown>) => {
+  const s = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== null && v !== '') s.set(k, String(v));
+  const str = s.toString();
+  return str ? `?${str}` : '';
+};
+
+export const api = {
+  dashboard: () => request<DashboardSummaryDto>('GET', '/api/dashboard/summary'),
+
+  printers: {
+    list: () => request<PrinterDto[]>('GET', '/api/printers'),
+    get: (id: string) => request<PrinterDto>('GET', `/api/printers/${id}`),
+    create: (b: PrinterInput) => request<PrinterDto>('POST', '/api/printers', b),
+    update: (id: string, b: PrinterInput) => request<PrinterDto>('PUT', `/api/printers/${id}`, b),
+    setActive: (id: string, isActive: boolean) => request<PrinterDto>('PATCH', `/api/printers/${id}/active`, { isActive }),
+    previewCost: (b: PrinterInput, signal?: AbortSignal) =>
+      request<{ machineCostPerHour: string }>('POST', '/api/printers/preview-cost', b, signal),
+  },
+
+  settings: {
+    get: () => request<SalesSettingsDto>('GET', '/api/settings/sales'),
+    update: (b: SalesSettingsInput) => request<SalesSettingsDto>('PUT', '/api/settings/sales', b),
+  },
+
+  filaments: {
+    list: () => request<FilamentDto[]>('GET', '/api/filaments'),
+    get: (id: string) => request<FilamentDto>('GET', `/api/filaments/${id}`),
+    create: (b: FilamentCreateInput) => request<FilamentDto>('POST', '/api/filaments', b),
+    update: (id: string, b: FilamentUpdateInput) => request<FilamentDto>('PUT', `/api/filaments/${id}`, b),
+    setActive: (id: string, isActive: boolean) => request<FilamentDto>('PATCH', `/api/filaments/${id}/active`, { isActive }),
+    movements: (id: string) => request<StockMovementDto[]>('GET', `/api/filaments/${id}/stock-movements`),
+    addMovement: (id: string, b: StockMovementInput) => request<{ filament: FilamentDto }>('POST', `/api/filaments/${id}/stock-movements`, b),
+  },
+
+  products: {
+    list: (q: ProductListQuery) => request<ProductListDto>('GET', `/api/products${qs(q)}`),
+    get: (id: string) => request<ProductDto>('GET', `/api/products/${id}`),
+    history: (id: string) => request<CalculationHistoryDto[]>('GET', `/api/products/${id}/calculation-history`),
+    create: (b: ProductInput) => request<ProductDto>('POST', '/api/products', b),
+    update: (id: string, b: ProductUpdateInput) => request<ProductDto>('PUT', `/api/products/${id}`, b),
+    recalculate: (id: string) => request<ProductDto>('POST', `/api/products/${id}/recalculate`),
+    setStatus: (id: string, status: PrintStatus) => request<ProductDto>('PATCH', `/api/products/${id}/print-status`, { status }),
+    remove: (id: string) => request<void>('DELETE', `/api/products/${id}`),
+    preview: (b: ProductPreviewInput, signal?: AbortSignal) =>
+      request<ProductPreviewDto>('POST', '/api/products/preview-calculation', b, signal),
+  },
+};
+
+export const errorMessage = (e: unknown): string => (e instanceof ApiError ? e.message : 'Ocorreu um erro inesperado.');

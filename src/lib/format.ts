@@ -1,0 +1,55 @@
+/** Formatação PT-PT. Os valores chegam da API em cêntimos / gramas / percentagens. */
+
+const eur = new Intl.NumberFormat('pt-PT', { style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const num = (min: number, max: number) => new Intl.NumberFormat('pt-PT', { minimumFractionDigits: min, maximumFractionDigits: max, useGrouping: 'always' as any });
+const dateFmt = new Intl.DateTimeFormat('pt-PT', { day: '2-digit', month: '2-digit', year: '2-digit' });
+const dateTimeFmt = new Intl.DateTimeFormat('pt-PT', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' });
+
+export const formatCents = (cents: number | null | undefined): string => (cents === null || cents === undefined ? '—' : eur.format(cents / 100));
+export const formatEuros = (euros: number): string => eur.format(euros);
+export const formatNumber = (n: number, min = 0, max = 2): string => num(min, max).format(n);
+export const formatGrams = (g: number): string => `${num(0, 2).format(g)} g`;
+export const formatPercent = (p: number): string => `${num(0, 2).format(p)} %`;
+export const formatFactor = (f: number): string => num(2, 4).format(f);
+/** Custo máquina/hora com 4 casas (string decimal de precisão total). */
+export const formatPerHour = (v: string | number): string => `${num(4, 4).format(Number(v))} €/h`;
+export const formatDate = (iso: string): string => dateFmt.format(new Date(iso));
+export const formatDateTime = (iso: string): string => dateTimeFmt.format(new Date(iso));
+
+export function formatDuration(totalMinutes: number): string {
+  const h = Math.floor(totalMinutes / 60);
+  const m = totalMinutes % 60;
+  if (h === 0 && m === 0) return '0 h';
+  if (h === 0) return `${m} min`;
+  if (m === 0) return `${h} h`;
+  return `${h} h ${m} min`;
+}
+
+/**
+ * Converte texto introduzido pelo utilizador ("1 234,56", "10.5", "10,5") num número.
+ * Devolve null se vazio, NaN se inválido.
+ */
+export function parseDecimal(input: string): number | null {
+  const s = input.trim().replace(/\s| /g, '');
+  if (s === '') return null;
+  // Se tiver vírgula, é o separador decimal e os pontos são separadores de milhares.
+  const normalized = s.includes(',') ? s.replace(/\./g, '').replace(',', '.') : s;
+  if (!/^-?\d*(\.\d*)?$/.test(normalized) || normalized === '-' || normalized === '.') return NaN;
+  return Number(normalized);
+}
+
+/** Euros (texto) → cêntimos inteiros. */
+export function eurosTextToCents(input: string): number | null {
+  const n = parseDecimal(input);
+  if (n === null || Number.isNaN(n)) return n;
+  return Math.round(n * 100);
+}
+
+/** Número → texto para um campo de formulário em PT-PT (vírgula decimal, sem milhares). */
+export function toInputText(n: number | null | undefined, decimals?: number): string {
+  if (n === null || n === undefined) return '';
+  const s = decimals !== undefined ? n.toFixed(decimals) : String(n);
+  return s.replace('.', ',');
+}
+
+export const centsToInputText = (cents: number | null | undefined): string => (cents === null || cents === undefined ? '' : toInputText(cents / 100, 2));

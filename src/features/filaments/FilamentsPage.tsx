@@ -1,0 +1,227 @@
+import AddRounded from '@mui/icons-material/AddRounded';
+import EditOutlined from '@mui/icons-material/EditOutlined';
+import HistoryRounded from '@mui/icons-material/HistoryRounded';
+import LayersOutlined from '@mui/icons-material/LayersOutlined';
+import MoreHorizRounded from '@mui/icons-material/MoreHorizRounded';
+import PowerSettingsNewRounded from '@mui/icons-material/PowerSettingsNewRounded';
+import SearchRounded from '@mui/icons-material/SearchRounded';
+import SwapVertRounded from '@mui/icons-material/SwapVertRounded';
+import { Box, Button, Card, Divider, IconButton, InputAdornment, Menu, MenuItem, Stack, TextField, Typography } from '@mui/material';
+import type { FilamentDto, StockStatus } from '../../contract';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMemo, useState } from 'react';
+import { ColorDot } from '../../components/color';
+import { StockBar, StockStatusChip } from '../../components/status';
+import { useToast } from '../../components/toast';
+import { EmptyState, ErrorState, LoadingState, PageHeader } from '../../components/ui';
+import { keys, useFilaments } from '../../hooks/queries';
+import { formatCents, formatFactor, formatGrams } from '../../lib/format';
+import { api, errorMessage } from '../../services/api';
+import { FilamentDialog, StockHistoryDialog, StockMovementDialog } from './FilamentDialogs';
+
+function SpoolCard({
+  s,
+  onEdit,
+  onMovement,
+  onHistory,
+}: {
+  s: FilamentDto;
+  onEdit: () => void;
+  onMovement: () => void;
+  onHistory: () => void;
+}) {
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const qc = useQueryClient();
+  const toast = useToast();
+  const toggle = useMutation({
+    mutationFn: () => api.filaments.setActive(s.id, !s.isActive),
+    onSuccess: (r) => {
+      qc.invalidateQueries({ queryKey: keys.filaments });
+      qc.invalidateQueries({ queryKey: keys.dashboard });
+      toast.success(r.isActive ? 'Bobina ativada.' : 'Bobina desativada.');
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  const close = (fn?: () => void) => () => {
+    setAnchor(null);
+    fn?.();
+  };
+  const pct = s.initialWeightGrams > 0 ? Math.round((s.currentStockGrams / s.initialWeightGrams) * 100) : 0;
+  const subtitle = [s.materialType, s.color, s.brand].filter(Boolean).join(' · ');
+
+  return (
+    <Card sx={{ p: 2.5, opacity: s.isActive ? 1 : 0.65 }}>
+      <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
+        <Stack direction="row" spacing={1.25} sx={{ minWidth: 0, alignItems: 'center' }}>
+          <ColorDot hex={s.colorHex} size={22} title={s.color ?? undefined} />
+          <Box sx={{ minWidth: 0 }}>
+          <Typography sx={{ fontWeight: 600 }} noWrap>
+            {s.name}
+          </Typography>
+          <Typography variant="caption" sx={{ fontSize: '0.8125rem' }} noWrap component="div">
+            {subtitle || 'Sem material/cor'}
+            {!s.isActive && ' · Inativa'}
+          </Typography>
+          </Box>
+        </Stack>
+        <IconButton onClick={(e) => setAnchor(e.currentTarget)} aria-label={`Ações para ${s.name}`} aria-haspopup="menu" size="small">
+          <MoreHorizRounded />
+        </IconButton>
+        <Menu anchorEl={anchor} open={!!anchor} onClose={close()} anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }} transformOrigin={{ vertical: 'top', horizontal: 'right' }}>
+          <MenuItem onClick={close(onEdit)}>
+            <EditOutlined fontSize="small" /> Editar
+          </MenuItem>
+          <MenuItem onClick={close(onMovement)}>
+            <SwapVertRounded fontSize="small" /> Movimento de stock
+          </MenuItem>
+          <MenuItem onClick={close(onHistory)}>
+            <HistoryRounded fontSize="small" /> Histórico
+          </MenuItem>
+          <Divider />
+          <MenuItem onClick={close(() => toggle.mutate())}>
+            <PowerSettingsNewRounded fontSize="small" /> {s.isActive ? 'Desativar bobina' : 'Ativar bobina'}
+          </MenuItem>
+        </Menu>
+      </Stack>
+      <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', mt: 1.5 }}>
+        <StockStatusChip status={s.stockStatus} />
+        <Typography variant="body2" color="text.secondary" className="tabular">
+          {formatCents(s.pricePerKgCents)}/kg
+        </Typography>
+      </Stack>
+      <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'baseline', mt: 2, mb: 1 }}>
+        <Typography className="tabular" sx={{ fontWeight: 600, fontSize: '1.05rem' }}>
+          {formatGrams(s.currentStockGrams)}
+          <Typography component="span" variant="caption" sx={{ ml: 1 }}>
+            {pct} %
+          </Typography>
+        </Typography>
+        <Typography variant="caption" className="tabular">
+          de {formatGrams(s.initialWeightGrams)}
+        </Typography>
+      </Stack>
+      <StockBar current={s.currentStockGrams} initial={s.initialWeightGrams} status={s.stockStatus} />
+      <Divider sx={{ my: 2 }} />
+      <Stack direction="row" sx={{ justifyContent: 'space-between' }}>
+        <Typography variant="body2" color="text.secondary">
+          Fator de eficiência
+        </Typography>
+        <Typography variant="body2" className="tabular" sx={{ fontWeight: 500 }}>
+          {formatFactor(s.efficiencyFactor)}
+        </Typography>
+      </Stack>
+    </Card>
+  );
+}
+
+export function FilamentsPage() {
+  const { data, isLoading, error, refetch } = useFilaments();
+  const [search, setSearch] = useState('');
+  const [material, setMaterial] = useState('all');
+  const [stock, setStock] = useState<'all' | StockStatus | 'inactive'>('all');
+  const [editing, setEditing] = useState<{ open: boolean; filament: FilamentDto | null }>({ open: false, filament: null });
+  const [movementFor, setMovementFor] = useState<FilamentDto | null>(null);
+  const [historyFor, setHistoryFor] = useState<FilamentDto | null>(null);
+
+  const materials = useMemo(() => [...new Set((data ?? []).map((f) => f.materialType).filter((m): m is string => !!m))].sort(), [data]);
+  const filtered = useMemo(() => {
+    const q = search.trim().toLocaleLowerCase('pt-PT');
+    return (data ?? []).filter((f) => {
+      if (q && ![f.name, f.brand, f.materialType, f.color].some((v) => v?.toLocaleLowerCase('pt-PT').includes(q))) return false;
+      if (material !== 'all' && f.materialType !== material) return false;
+      if (stock === 'inactive') return !f.isActive;
+      if (stock !== 'all' && f.stockStatus !== stock) return false;
+      return true;
+    });
+  }, [data, search, material, stock]);
+
+  const create = () => setEditing({ open: true, filament: null });
+
+  return (
+    <>
+      <PageHeader
+        title="Filamentos"
+        subtitle="Cada bobina é um registo individual com o seu próprio stock em gramas."
+        actions={
+          <Button variant="contained" startIcon={<AddRounded />} onClick={create}>
+            Nova bobina
+          </Button>
+        }
+      />
+      {isLoading && <LoadingState />}
+      {error && <ErrorState message={errorMessage(error)} onRetry={() => refetch()} />}
+      {data && data.length === 0 && (
+        <EmptyState
+          icon={<LayersOutlined />}
+          title="Ainda não há bobinas"
+          description="Crie a primeira bobina com o preço por kg e o fator de eficiência para começar a registar produtos."
+          action={
+            <Button variant="contained" startIcon={<AddRounded />} onClick={create}>
+              Nova bobina
+            </Button>
+          }
+        />
+      )}
+      {data && data.length > 0 && (
+        <>
+          <Card sx={{ p: 2, mb: 2.5 }}>
+            <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.5}>
+              <TextField
+                size="small"
+                fullWidth
+                placeholder="Pesquisar por nome, marca, material ou cor…"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                slotProps={{
+                  htmlInput: { 'aria-label': 'Pesquisar bobinas' },
+                  input: {
+                    startAdornment: (
+                      <InputAdornment position="start">
+                        <SearchRounded fontSize="small" />
+                      </InputAdornment>
+                    ),
+                  },
+                }}
+              />
+              <TextField select size="small" value={material} onChange={(e) => setMaterial(e.target.value)} sx={{ minWidth: 200 }} slotProps={{ htmlInput: { 'aria-label': 'Filtrar por material' } }}>
+                <MenuItem value="all">Todos os materiais</MenuItem>
+                {materials.map((m) => (
+                  <MenuItem key={m} value={m}>
+                    {m}
+                  </MenuItem>
+                ))}
+              </TextField>
+              <TextField select size="small" value={stock} onChange={(e) => setStock(e.target.value as typeof stock)} sx={{ minWidth: 190 }} slotProps={{ htmlInput: { 'aria-label': 'Filtrar por stock' } }}>
+                <MenuItem value="all">Todo o stock</MenuItem>
+                <MenuItem value="available">Disponível</MenuItem>
+                <MenuItem value="low">Stock baixo</MenuItem>
+                <MenuItem value="empty">Esgotado</MenuItem>
+                <MenuItem value="inactive">Inativas</MenuItem>
+              </TextField>
+            </Stack>
+          </Card>
+          {filtered.length === 0 ? (
+            <Typography color="text.secondary" sx={{ py: 4, textAlign: 'center' }}>
+              Nenhuma bobina corresponde aos filtros.
+            </Typography>
+          ) : (
+            <Box sx={{ display: 'grid', gap: 2.5, gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, 1fr)', lg: 'repeat(3, 1fr)', xl: 'repeat(4, 1fr)' } }}>
+              {filtered.map((s) => (
+                <SpoolCard
+                  key={s.id}
+                  s={s}
+                  onEdit={() => setEditing({ open: true, filament: s })}
+                  onMovement={() => setMovementFor(s)}
+                  onHistory={() => setHistoryFor(s)}
+                />
+              ))}
+            </Box>
+          )}
+        </>
+      )}
+      <FilamentDialog open={editing.open} filament={editing.filament} onClose={() => setEditing((e) => ({ ...e, open: false }))} />
+      <StockMovementDialog filament={movementFor} onClose={() => setMovementFor(null)} />
+      <StockHistoryDialog filament={historyFor} onClose={() => setHistoryFor(null)} />
+    </>
+  );
+}

@@ -1,0 +1,221 @@
+// ⚠️ Ficheiro gerado por `npm run sync-contract` a partir de backend/src/contract. Não editar aqui.
+/**
+ * Schemas Zod partilhados entre API (validação definitiva) e frontend.
+ *
+ * Convenções do contrato da API:
+ *  - Valores monetários em cêntimos inteiros (`...Cents`).
+ *  - Percentagens como número em pontos percentuais (`...Percent`, ex.: 15 = 15%).
+ *  - Pesos em gramas, com no máximo 2 casas decimais.
+ *  - Fatores (eficiência, buffer) e €/kWh como números decimais.
+ */
+import { z } from 'zod';
+
+export const PRINT_STATUSES = ['pending', 'successful', 'failed'] as const;
+export type PrintStatus = (typeof PRINT_STATUSES)[number];
+
+export const PRINT_STATUS_LABELS: Record<PrintStatus, string> = {
+  pending: 'Pendente',
+  successful: 'Bem-sucedida',
+  failed: 'Falhada',
+};
+
+export const MOVEMENT_TYPES = ['initial', 'consumption', 'reversal', 'manual_in', 'manual_adjustment'] as const;
+export type MovementType = (typeof MOVEMENT_TYPES)[number];
+
+export const MOVEMENT_TYPE_LABELS: Record<MovementType, string> = {
+  initial: 'Stock inicial',
+  consumption: 'Consumo',
+  reversal: 'Reposição',
+  manual_in: 'Entrada de stock',
+  manual_adjustment: 'Ajuste manual',
+};
+
+export const MANUAL_MOVEMENT_TYPES = ['manual_in', 'manual_adjustment'] as const;
+
+export type StockStatus = 'available' | 'low' | 'empty';
+
+const maxDecimals = (n: number, places: number) => {
+  const f = 10 ** places;
+  return Math.abs(Math.round(n * f) - n * f) < 1e-6;
+};
+
+const money = (label: string) =>
+  z
+    .number({ error: `${label}: valor inválido.` })
+    .int(`${label}: indique um valor em cêntimos inteiros.`)
+    .min(0, `${label} não pode ser negativo.`)
+    .max(1_000_000_000, `${label}: valor demasiado elevado.`);
+
+const trimmed = (label: string, max: number) =>
+  z
+    .string({ error: `${label} é obrigatório.` })
+    .trim()
+    .min(1, `${label} é obrigatório.`)
+    .max(max, `${label}: máximo ${max} caracteres.`);
+
+const optionalText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max, `Máximo ${max} caracteres.`)
+    .nullish()
+    .transform((v) => (v ? v : null));
+
+const grams = (label: string) =>
+  z
+    .number({ error: `${label}: valor inválido.` })
+    .finite()
+    .refine((v) => maxDecimals(v, 2), `${label}: no máximo 2 casas decimais.`);
+
+export const idParamSchema = z.object({ id: z.uuid('Identificador inválido.') });
+
+// ---------------------------------------------------------------------------
+// Impressoras
+// ---------------------------------------------------------------------------
+
+export const printerInputSchema = z.object({
+  name: trimmed('O nome', 120),
+  purchasePriceCents: money('O preço da impressora'),
+  initialExtraCostCents: money('O custo extra inicial').default(0),
+  lifespanYears: z.number().gt(0, 'A vida útil tem de ser maior que zero.').max(100, 'Vida útil demasiado elevada.'),
+  uptimePercent: z.number().gt(0, 'O uptime tem de ser superior a 0%.').max(100, 'O uptime não pode exceder 100%.'),
+  annualMaintenanceCents: money('A manutenção anual').default(0),
+  powerWatts: z.number().min(0, 'A potência não pode ser negativa.').max(100_000, 'Potência demasiado elevada.'),
+  electricityPricePerKwh: z
+    .number()
+    .min(0, 'O preço da eletricidade não pode ser negativo.')
+    .max(100, 'Preço da eletricidade demasiado elevado.')
+    .refine((v) => maxDecimals(v, 6), 'No máximo 6 casas decimais.'),
+  bufferFactor: z.number().gt(0, 'O fator buffer tem de ser positivo.').max(100, 'Fator buffer demasiado elevado.'),
+  isActive: z.boolean().default(true),
+});
+export type PrinterInput = z.input<typeof printerInputSchema>;
+
+export const activeInputSchema = z.object({ isActive: z.boolean({ error: 'Indique true ou false.' }) });
+
+// ---------------------------------------------------------------------------
+// Configuração de venda
+// ---------------------------------------------------------------------------
+
+export const salesSettingsInputSchema = z.object({
+  vatPercent: z.number().min(0, 'O IVA não pode ser negativo.').max(100, 'O IVA não pode exceder 100%.'),
+  marginPercent: z.number().min(0, 'A margem não pode ser negativa.').lt(100, 'A margem tem de ser inferior a 100%.'),
+  laborHourlyRateCents: money('O valor de mão de obra'),
+});
+export type SalesSettingsInput = z.input<typeof salesSettingsInputSchema>;
+
+// ---------------------------------------------------------------------------
+// Filamentos / bobinas
+// ---------------------------------------------------------------------------
+
+const filamentBase = {
+  name: trimmed('O nome', 120),
+  brand: optionalText(80),
+  materialType: optionalText(40),
+  color: optionalText(40),
+  /** Cor visual da bobina (#RRGGBB), escolhida no color picker. */
+  colorHex: z
+    .string()
+    .trim()
+    .regex(/^#[0-9a-fA-F]{6}$/, 'Cor inválida (formato #RRGGBB).')
+    .nullish()
+    .transform((v) => (v ? v.toUpperCase() : null)),
+  pricePerKgCents: money('O preço por kg'),
+  efficiencyFactor: z.number().gt(0, 'O fator de eficiência tem de ser positivo.').max(10, 'Fator de eficiência demasiado elevado.'),
+  lowStockThresholdGrams: grams('O aviso de stock baixo').pipe(z.number().min(0, 'O aviso de stock baixo não pode ser negativo.')).default(100),
+  isActive: z.boolean().default(true),
+};
+
+export const filamentCreateSchema = z.object({
+  ...filamentBase,
+  initialWeightGrams: grams('O peso inicial')
+    .pipe(z.number().gt(0, 'O peso inicial tem de ser maior que zero.').max(100_000, 'Peso inicial demasiado elevado.'))
+    .default(1000),
+});
+export type FilamentCreateInput = z.input<typeof filamentCreateSchema>;
+
+/** O peso inicial não é editável após a criação: corrige-se com movimentos de stock. */
+export const filamentUpdateSchema = z.object(filamentBase);
+export type FilamentUpdateInput = z.input<typeof filamentUpdateSchema>;
+
+export const stockMovementInputSchema = z
+  .object({
+    movementType: z.enum(MANUAL_MOVEMENT_TYPES, { error: 'Tipo de movimento inválido.' }),
+    /** Convenção de sinal: positivo = entrada, negativo = saída. */
+    quantityGrams: grams('A quantidade').refine((v) => v !== 0, 'A quantidade não pode ser zero.'),
+    reason: z.string({ error: 'O motivo é obrigatório.' }).trim().min(3, 'Indique o motivo do movimento.').max(500),
+  })
+  .refine((v) => v.movementType !== 'manual_in' || v.quantityGrams > 0, {
+    message: 'Uma entrada de stock tem de ter quantidade positiva.',
+    path: ['quantityGrams'],
+  });
+export type StockMovementInput = z.input<typeof stockMovementInputSchema>;
+
+// ---------------------------------------------------------------------------
+// Produtos
+// ---------------------------------------------------------------------------
+
+const productFields = {
+  spoolId: z.uuid('Selecione uma bobina.'),
+  printerId: z.uuid('Selecione uma impressora.'),
+  filamentGrams: grams('O peso consumido').pipe(
+    z.number().gt(0, 'O peso consumido tem de ser maior que zero.').max(100_000, 'Peso demasiado elevado.'),
+  ),
+  printHours: z.number().int('As horas têm de ser um número inteiro.').min(0, 'As horas não podem ser negativas.').max(10_000),
+  printMinutes: z.number().int('Os minutos têm de ser um número inteiro.').min(0, 'Minutos entre 0 e 59.').max(59, 'Minutos entre 0 e 59.'),
+  additionalCostCents: money('O custo adicional').default(0),
+  laborMinutes: z.number().int('Minutos inteiros.').min(0, 'O tempo de mão de obra não pode ser negativo.').max(100_000).default(0),
+  actualSalePriceCents: money('O preço de venda').nullish().transform((v) => v ?? null),
+};
+
+export const productInputSchema = z.object({
+  name: trimmed('O nome do produto', 200),
+  ...productFields,
+  printStatus: z.enum(PRINT_STATUSES, { error: 'Estado inválido.' }).default('pending'),
+  notes: optionalText(2000),
+  /**
+   * Imagem do produto: link de partilha da Google Drive (partilhado como «Qualquer pessoa
+   * com o link») ou outro URL http(s) de imagem.
+   */
+  imageRef: optionalText(1000).refine((v) => v === null || /^https?:\/\/\S+$/i.test(v), {
+    message: 'Indique um link (ex.: link de partilha da Google Drive).',
+  }),
+});
+export type ProductInput = z.input<typeof productInputSchema>;
+
+export const productUpdateSchema = productInputSchema.extend({
+  /** Recalcular explicitamente com os parâmetros atuais (impressora, bobina, venda). */
+  recalculate: z.boolean().default(false),
+});
+export type ProductUpdateInput = z.input<typeof productUpdateSchema>;
+
+export const productPreviewSchema = z.object({
+  ...productFields,
+  // Na pré-visualização aceita-se 0 g (formulário ainda incompleto).
+  filamentGrams: grams('O peso consumido').pipe(z.number().min(0, 'O peso não pode ser negativo.').max(100_000)),
+  /** Quando presente, usa os snapshots deste produto (pré-visualização de edição). */
+  productId: z.uuid().nullish(),
+  recalculate: z.boolean().default(false),
+});
+export type ProductPreviewInput = z.input<typeof productPreviewSchema>;
+
+export const printStatusInputSchema = z.object({
+  status: z.enum(PRINT_STATUSES, { error: 'Estado inválido. Valores permitidos: pending, successful, failed.' }),
+});
+
+export const productListQuerySchema = z.object({
+  search: z.string().trim().max(200).optional(),
+  status: z.enum(PRINT_STATUSES).optional(),
+  spoolId: z.uuid().optional(),
+  printerId: z.uuid().optional(),
+  from: z.iso.date().optional(),
+  to: z.iso.date().optional(),
+  sortBy: z
+    .enum(['name', 'createdAt', 'totalCost', 'actualSalePrice', 'valuePerPrintHour', 'printStatus', 'filamentGrams', 'duration', 'suggestedSale'])
+    .default('createdAt'),
+  sortDir: z.enum(['asc', 'desc']).default('desc'),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(200).default(25),
+});
+export type ProductListQuery = z.input<typeof productListQuerySchema>;
+export type ProductListParams = z.output<typeof productListQuerySchema>;
