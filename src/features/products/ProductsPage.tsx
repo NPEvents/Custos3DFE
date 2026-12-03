@@ -2,6 +2,7 @@ import AddRounded from '@mui/icons-material/AddRounded';
 import DeleteOutlineRounded from '@mui/icons-material/DeleteOutlineRounded';
 import EditOutlined from '@mui/icons-material/EditOutlined';
 import MoreHorizRounded from '@mui/icons-material/MoreHorizRounded';
+import OpenInNewRounded from '@mui/icons-material/OpenInNewRounded';
 import SearchRounded from '@mui/icons-material/SearchRounded';
 import ViewInArOutlined from '@mui/icons-material/ViewInArOutlined';
 import VisibilityOutlined from '@mui/icons-material/VisibilityOutlined';
@@ -86,6 +87,11 @@ function RowActions({ p, onDelete }: { p: ProductDto; onDelete: () => void }) {
         <MenuItem onClick={go(`/produtos/${p.id}/editar`)}>
           <EditOutlined fontSize="small" /> Editar
         </MenuItem>
+        {p.modelUrl && (
+          <MenuItem component="a" href={p.modelUrl} target="_blank" rel="noopener noreferrer" onClick={() => setAnchor(null)}>
+            <OpenInNewRounded fontSize="small" /> Ver modelo
+          </MenuItem>
+        )}
         <Divider />
         <MenuItem
           onClick={() => {

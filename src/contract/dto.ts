@@ -116,6 +116,8 @@ export interface ProductDto extends ProductCalculationDto {
   imageRef: string | null;
   /** URL pronto a usar num <img> (resolvido pelo backend), ou null. */
   imageUrl: string | null;
+  /** Página do modelo 3D (MakerWorld, Printables…). */
+  modelUrl: string | null;
   snapshot: ProductSnapshotDto;
   calculationVersion: number;
   createdAt: string;

@@ -168,6 +168,16 @@ const productFields = {
   actualSalePriceCents: money('O preço de venda').nullish().transform((v) => v ?? null),
 };
 
+/** Só endereços web (http/https) com domínio: o valor é usado num link clicável. */
+const isWebUrl = (v: string) => {
+  try {
+    const u = new URL(v);
+    return /^https?:$/.test(u.protocol) && u.hostname.includes('.') && !/\s/.test(v);
+  } catch {
+    return false;
+  }
+};
+
 export const productInputSchema = z.object({
   name: trimmed('O nome do produto', 200),
   ...productFields,
@@ -180,6 +190,10 @@ export const productInputSchema = z.object({
   imageRef: optionalText(1000).refine((v) => v === null || /^https?:\/\/\S+$/i.test(v), {
     message: 'Indique um link (ex.: link de partilha da Google Drive).',
   }),
+  /** Link do modelo no MakerWorld ou noutra plataforma. Sem «https://» no início, é acrescentado. */
+  modelUrl: optionalText(1000)
+    .transform((v) => (v && !/^[a-z][a-z\d+.-]*:\/\//i.test(v) ? `https://${v}` : v))
+    .refine((v) => v === null || isWebUrl(v), { message: 'Indique um link válido (ex.: https://makerworld.com/…).' }),
 });
 export type ProductInput = z.input<typeof productInputSchema>;
 

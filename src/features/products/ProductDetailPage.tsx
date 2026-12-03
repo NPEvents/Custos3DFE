@@ -2,6 +2,7 @@ import ArrowBackRounded from '@mui/icons-material/ArrowBackRounded';
 import AutorenewRounded from '@mui/icons-material/AutorenewRounded';
 import DeleteOutlineRounded from '@mui/icons-material/DeleteOutlineRounded';
 import EditOutlined from '@mui/icons-material/EditOutlined';
+import OpenInNewRounded from '@mui/icons-material/OpenInNewRounded';
 import { Box, Button, Card, Divider, IconButton, Stack, Tooltip, Typography } from '@mui/material';
 import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -96,6 +97,11 @@ export function ProductDetailPage() {
                 <KeyValueRow label="Estado da impressão" value={<PrintStatusMenu productId={p.id} status={p.printStatus} />} last />
               </Box>
             </Box>
+            {p.modelUrl && (
+              <Button variant="outlined" size="small" startIcon={<OpenInNewRounded />} component="a" href={p.modelUrl} target="_blank" rel="noopener noreferrer" sx={{ mt: 2 }}>
+                Ver modelo em {new URL(p.modelUrl).hostname.replace(/^www\./, '')}
+              </Button>
+            )}
             {p.notes && (
               <Box sx={{ mt: 2 }}>
                 <Typography variant="caption">Notas</Typography>

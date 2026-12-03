@@ -40,6 +40,7 @@ interface Form {
   salePrice: string;
   notes: string;
   imageRef: string;
+  modelUrl: string;
 }
 
 const emptyForm: Form = {
@@ -55,6 +56,7 @@ const emptyForm: Form = {
   salePrice: '',
   notes: '',
   imageRef: '',
+  modelUrl: '',
 };
 
 const fromProduct = (p: ProductDto): Form => ({
@@ -70,6 +72,7 @@ const fromProduct = (p: ProductDto): Form => ({
   salePrice: centsToInputText(p.actualSalePriceCents),
   notes: p.notes ?? '',
   imageRef: p.imageRef ?? '',
+  modelUrl: p.modelUrl ?? '',
 });
 
 const int = (s: string) => {
@@ -92,6 +95,7 @@ function toPayload(f: Form) {
     printStatus: f.status,
     notes: f.notes || null,
     imageRef: f.imageRef.trim() || null,
+    modelUrl: f.modelUrl.trim() || null,
   };
 }
 
@@ -276,6 +280,12 @@ export function ProductFormPage() {
                 value={form.imageRef}
                 onChange={(v) => setForm((f) => ({ ...f, imageRef: v }))}
                 error={errors.imageRef}
+              />
+              <FormField
+                label="Link do modelo (opcional)"
+                placeholder="https://makerworld.com/…"
+                {...field('modelUrl', 'modelUrl', 'Página do modelo no MakerWorld, Printables, Thingiverse ou outra plataforma.')}
+                slotProps={{ htmlInput: { inputMode: 'url', autoComplete: 'off' } }}
               />
             </Stack>
           </SectionCard>
