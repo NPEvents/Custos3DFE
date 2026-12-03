@@ -93,3 +93,6 @@ export function todayYmd(): string {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
+
+/** «1 filamento» / «3 filamentos». */
+export const formatFilamentCount = (n: number): string => (n === 1 ? '1 filamento' : `${n} filamentos`);

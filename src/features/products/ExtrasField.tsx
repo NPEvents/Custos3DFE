@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { extrasCents, type CostDto, type ProductExtra } from '../../contract';
 import { useCosts } from '../../hooks/queries';
-import { decimalOr, formatCents, formatUnitCost, matchesSearch } from '../../lib/format';
+import { decimalOr, formatCents, formatNumber, formatUnitCost, matchesSearch } from '../../lib/format';
 import { tokens } from '../../theme/theme';
 
 /** Extra no formulário: a quantidade é texto (vazio = 1). */
@@ -28,7 +28,8 @@ export function ExtrasField({
 }) {
   const costs = useCosts();
   const [input, setInput] = useState('');
-  const options = (costs.data ?? []).filter((c) => !value.some((e) => e.costId === c.id));
+  // Só custos com unidades (os liquidados ou gastos nas encomendas não aparecem)
+  const options = (costs.data ?? []).filter((c) => c.status === 'active' && !value.some((e) => e.costId === c.id));
   const priceOf = (e: ExtraLine) => (useCurrentPrices ? costs.data?.find((c) => c.id === e.costId)?.unitCostCents : undefined) ?? e.unitCostCents;
   const total = extrasCents(value.map((e) => ({ ...e, quantity: extraQty(e), unitCostCents: priceOf(e) })));
 
@@ -58,7 +59,7 @@ export function ExtrasField({
             : costs.data?.length === 0
               ? 'Ainda não há custos registados.'
               : options.length === 0
-                ? 'Todos os custos já foram adicionados.'
+                ? 'Não há mais custos com unidades disponíveis.'
                 : `Nenhum custo com «${input}»`
         }
         renderOption={(props, c) => {
@@ -75,9 +76,14 @@ export function ExtrasField({
                   </Typography>
                 )}
               </Box>
-              <Typography variant="body2" className="tabular" sx={{ flexShrink: 0 }}>
-                {formatUnitCost(c.unitCostCents)}/un.
-              </Typography>
+              <Box sx={{ flexShrink: 0, textAlign: 'right' }}>
+                <Typography variant="body2" className="tabular">
+                  {formatUnitCost(c.unitCostCents)}/un.
+                </Typography>
+                <Typography variant="caption" component="div" className="tabular">
+                  restam {formatNumber(c.remainingQuantity)}
+                </Typography>
+              </Box>
             </Box>
           );
         }}

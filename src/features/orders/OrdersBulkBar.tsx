@@ -9,11 +9,12 @@ import { orderStatusColors, orderStatusIcon } from '../../components/orderStatus
 import { FormField } from '../../components/ui';
 import { CONTACT_SOURCE_LABELS, CONTACT_SOURCES, ORDER_STATUS_LABELS, type ContactSource, type OrderBulkChanges, type OrderDto, type OrderStatus } from '../../contract';
 import { useInvalidateOrders } from '../../hooks/queries';
-import { formatCents, formatOrderNumber } from '../../lib/format';
+import { formatOrderNumber } from '../../lib/format';
 import { api } from '../../services/api';
+import { statusEffects } from './useOrderActions';
 
-/** Encomendas que podem passar para o estado pedido (as mesmas regras da API). */
-const eligible = (o: OrderDto, target: OrderStatus) => o.status !== target && (target !== 'sold' || o.status === 'ready');
+/** Encomendas que mudam com o estado pedido: todas as que ainda não estão nele (as mesmas regras da API). */
+const eligible = (o: OrderDto, target: OrderStatus) => o.status !== target;
 const count = (n: number) => (n === 1 ? '1 encomenda' : `${n} encomendas`);
 
 type Dialog = { kind: 'status'; status: OrderStatus } | { kind: 'edit' } | { kind: 'delete' } | null;
@@ -26,8 +27,6 @@ export function OrdersBulkBar({ orders, selection }: { orders: OrderDto[]; selec
   const selected = orders.filter((o) => selection.has(o.id));
   const target = dialog?.kind === 'status' ? dialog.status : null;
   const able = target ? selected.filter((o) => eligible(o, target)) : [];
-  const unprinted = able.reduce((s, o) => s + o.itemCount - o.printedCount, 0);
-  const printed = able.reduce((s, o) => s + o.printedCount, 0);
 
   const confirm = () => {
     if (target) {
@@ -72,31 +71,33 @@ export function OrdersBulkBar({ orders, selection }: { orders: OrderDto[]; selec
 
       <ConfirmDialog
         open={!!target}
-        title={target ? `Passar ${count(able.length)} a «${ORDER_STATUS_LABELS[target]}»?` : ''}
-        confirmLabel="Confirmar"
+        title={`Mudar o estado de ${count(able.length)}?`}
+        confirmLabel={target ? `Sim, passar a «${ORDER_STATUS_LABELS[target]}»` : ''}
         busy={bulk.isPending}
         onClose={() => setDialog(null)}
         onConfirm={confirm}
       >
         <Stack spacing={1}>
           <span>
-            {able
-              .slice(0, 8)
-              .map((o) => `${formatOrderNumber(o.number)} ${o.customerName}`)
-              .join(', ')}
-            {able.length > 8 && ` e mais ${able.length - 8}`}
+            Atenção: está a mudar o estado {able.length === 1 ? 'desta encomenda' : 'destas encomendas'} para <b>«{target && ORDER_STATUS_LABELS[target]}»</b>. Quer
+            mesmo fazer isso?
           </span>
-          {target === 'ready' && unprinted > 0 && (
-            <b>{unprinted === 1 ? '1 produto ainda por imprimir será marcado' : `${unprinted} produtos ainda por imprimir serão marcados`} como impresso{unprinted === 1 ? '' : 's'}.</b>
-          )}
-          {target === 'pending' && printed > 0 && (
-            <b>{printed === 1 ? '1 produto marcado como impresso volta' : `${printed} produtos marcados como impressos voltam`} a «por imprimir».</b>
-          )}
-          {target === 'sold' && <span>Total: <b>{formatCents(able.reduce((s, o) => s + o.totalCents, 0))}</b>. Passam para Vendas.</span>}
+          <Box component="ul" sx={{ m: 0, pl: 2.5 }}>
+            {able.slice(0, 8).map((o) => (
+              <li key={o.id}>
+                <b>{formatOrderNumber(o.number)}</b> {o.customerName}: «{ORDER_STATUS_LABELS[o.status]}» → «{target && ORDER_STATUS_LABELS[target]}»
+              </li>
+            ))}
+            {able.length > 8 && <li>e mais {able.length - 8}</li>}
+          </Box>
+          {target &&
+            statusEffects(able, target).map((e, i) => (
+              <span key={i}>{e}</span>
+            ))}
           {able.length < selected.length && (
             <span>
-              {selected.length - able.length === 1 ? '1 selecionada é ignorada' : `${selected.length - able.length} selecionadas são ignoradas`}:{' '}
-              {target === 'sold' ? `só se vendem encomendas em «${ORDER_STATUS_LABELS.ready}».` : 'já estão neste estado.'}
+              {selected.length - able.length === 1 ? '1 selecionada é ignorada' : `${selected.length - able.length} selecionadas são ignoradas`}: já{' '}
+              {selected.length - able.length === 1 ? 'está' : 'estão'} neste estado.
             </span>
           )}
         </Stack>

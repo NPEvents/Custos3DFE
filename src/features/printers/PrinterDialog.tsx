@@ -1,8 +1,8 @@
 import CloseRounded from '@mui/icons-material/CloseRounded';
 import { Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, IconButton, Stack, Switch, Typography, useMediaQuery, useTheme } from '@mui/material';
-import { printerInputSchema, type PrinterDto } from '../../contract';
+import { computeMachineCostPerHour, printerInputSchema, printerParamsFromInput, type PrinterDto } from '../../contract';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useToast } from '../../components/toast';
 import { DecimalField, FormField } from '../../components/ui';
 import { keys } from '../../hooks/queries';
@@ -82,27 +82,11 @@ export function PrinterDialog({ open, printer, onClose }: { open: boolean; print
     }
   }, [open, printer]);
 
-  // Pré-visualização do custo/hora calculada pelo backend (debounce + cancelamento).
-  const [preview, setPreview] = useState<string | null>(null);
-  useEffect(() => {
-    if (!open) return;
-    const p = { ...toPayload(form), name: form.name || '—' };
-    const { errors: errs } = validate(printerInputSchema, p);
-    if (Object.keys(errs).some((k) => k !== 'name')) {
-      setPreview(null);
-      return;
-    }
-    const ctrl = new AbortController();
-    const t = setTimeout(() => {
-      api.printers
-        .previewCost(p, ctrl.signal)
-        .then((r) => setPreview(r.machineCostPerHour))
-        .catch((e) => (e as Error).name !== 'AbortError' && setPreview(null));
-    }, 200);
-    return () => {
-      clearTimeout(t);
-      ctrl.abort();
-    };
+  // Pré-visualização do custo/hora calculada aqui, com as fórmulas do backend (sem pedidos à API).
+  const preview = useMemo(() => {
+    if (!open) return null;
+    const { data } = validate(printerInputSchema, { ...toPayload(form), name: form.name || '—' });
+    return data ? computeMachineCostPerHour(printerParamsFromInput(data)) : null;
   }, [form, open]);
 
   const mutation = useMutation({

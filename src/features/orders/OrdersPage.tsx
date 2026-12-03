@@ -4,10 +4,8 @@ import EditOutlined from '@mui/icons-material/EditOutlined';
 import EuroRounded from '@mui/icons-material/EuroRounded';
 import KeyboardArrowDownRounded from '@mui/icons-material/KeyboardArrowDownRounded';
 import MoreHorizRounded from '@mui/icons-material/MoreHorizRounded';
-import PrintOutlined from '@mui/icons-material/PrintOutlined';
 import ReceiptLongOutlined from '@mui/icons-material/ReceiptLongOutlined';
 import SearchRounded from '@mui/icons-material/SearchRounded';
-import TaskAltRounded from '@mui/icons-material/TaskAltRounded';
 import VisibilityOutlined from '@mui/icons-material/VisibilityOutlined';
 import {
   Box,
@@ -48,7 +46,7 @@ import { errorMessage } from '../../services/api';
 import { tokens } from '../../theme/theme';
 import { OrderItemsChecklist } from './OrderItemsChecklist';
 import { OrdersBulkBar } from './OrdersBulkBar';
-import { useOrderActions } from './useOrderActions';
+import { statusMenuItems, useOrderActions } from './useOrderActions';
 
 type SortKey = NonNullable<OrderListQuery['sortBy']>;
 const ACTIVE: OrderStatus[] = ['pending', 'printing', 'ready'];
@@ -60,7 +58,6 @@ function RowActions({ o, ask }: { o: OrderDto; ask: ReturnType<typeof useOrderAc
     setAnchor(null);
     fn();
   };
-  const allPrinted = o.itemCount > 0 && o.printedCount === o.itemCount;
   return (
     <>
       <IconButton
@@ -81,21 +78,8 @@ function RowActions({ o, ask }: { o: OrderDto; ask: ReturnType<typeof useOrderAc
         <MenuItem onClick={run(() => navigate(`/encomendas/${o.id}/editar`))}>
           <EditOutlined fontSize="small" /> Editar
         </MenuItem>
-        {o.status === 'pending' && (
-          <MenuItem onClick={run(() => ask('start', o))}>
-            <PrintOutlined fontSize="small" /> Pôr em impressão
-          </MenuItem>
-        )}
-        {o.status !== 'ready' && allPrinted && (
-          <MenuItem onClick={run(() => ask('ready', o))}>
-            <TaskAltRounded fontSize="small" /> Marcar como pronta
-          </MenuItem>
-        )}
-        {o.status === 'ready' && (
-          <MenuItem onClick={run(() => ask('sell', o))} sx={{ color: orderStatusColors.sold.fg }}>
-            <EuroRounded fontSize="small" /> Marcar como vendida
-          </MenuItem>
-        )}
+        <Divider />
+        {statusMenuItems(o, (s) => run(() => ask(s, o))())}
         <Divider />
         <MenuItem onClick={run(() => ask('delete', o))} sx={{ color: 'error.main' }}>
           <DeleteOutlineRounded fontSize="small" /> Eliminar
@@ -354,7 +338,7 @@ export function OrdersPage() {
                                 <OrderItemsChecklist order={o} dense />
                                 {o.status === 'ready' && (
                                   <Stack direction="row" sx={{ justifyContent: 'flex-end', mt: 1 }}>
-                                    <Button size="small" variant="outlined" startIcon={<EuroRounded />} onClick={() => ask('sell', o)}>
+                                    <Button size="small" variant="outlined" startIcon={<EuroRounded />} onClick={() => ask('sold', o)}>
                                       Marcar como vendida
                                     </Button>
                                   </Stack>

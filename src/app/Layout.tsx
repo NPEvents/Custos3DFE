@@ -1,6 +1,7 @@
 import ChevronLeftRounded from '@mui/icons-material/ChevronLeftRounded';
 import ChevronRightRounded from '@mui/icons-material/ChevronRightRounded';
 import GridViewOutlined from '@mui/icons-material/GridViewOutlined';
+import Inventory2Outlined from '@mui/icons-material/Inventory2Outlined';
 import LayersOutlined from '@mui/icons-material/LayersOutlined';
 import MenuRounded from '@mui/icons-material/MenuRounded';
 import PercentRounded from '@mui/icons-material/PercentRounded';
@@ -39,6 +40,7 @@ const mainNav: NavItem[] = [
   { to: '/', label: 'Dashboard', icon: <GridViewOutlined />, end: true },
   { to: '/produtos', label: 'Produtos', icon: <ViewInArOutlined /> },
   { to: '/encomendas', label: 'Encomendas', icon: <ReceiptLongOutlined /> },
+  { to: '/stock', label: 'Stock', icon: <Inventory2Outlined /> },
   { to: '/vendas', label: 'Vendas', icon: <PaidOutlined /> },
   { to: '/custos', label: 'Custos', icon: <ShoppingBasketOutlined /> },
 ];
@@ -178,6 +180,12 @@ function useCrumbs(): Array<{ label: string; to?: string }> {
     if (UUID.test(parts[1]) && parts[2] === 'editar')
       return [{ label: 'Encomendas', to: '/encomendas' }, { label: 'Detalhe', to: `/encomendas/${parts[1]}` }, { label: 'Editar' }];
     return [{ label: 'Encomendas', to: '/encomendas' }, { label: 'Detalhe' }];
+  }
+  if (parts[0] === 'stock') {
+    if (parts.length === 1) return [{ label: 'Stock' }];
+    if (parts[1] === 'novo') return [{ label: 'Stock', to: '/stock' }, { label: 'Novo stock' }];
+    if (UUID.test(parts[1]) && parts[2] === 'editar') return [{ label: 'Stock', to: '/stock' }, { label: 'Detalhe', to: `/stock/${parts[1]}` }, { label: 'Editar' }];
+    return [{ label: 'Stock', to: '/stock' }, { label: 'Detalhe' }];
   }
   if (parts[0] === 'vendas') return [{ label: 'Vendas' }];
   if (parts[0] === 'custos' && parts.length === 1) return [{ label: 'Custos' }];

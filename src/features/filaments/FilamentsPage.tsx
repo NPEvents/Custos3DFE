@@ -1,4 +1,5 @@
 import AddRounded from '@mui/icons-material/AddRounded';
+import DeleteOutlineRounded from '@mui/icons-material/DeleteOutlineRounded';
 import EditOutlined from '@mui/icons-material/EditOutlined';
 import HistoryRounded from '@mui/icons-material/HistoryRounded';
 import LayersOutlined from '@mui/icons-material/LayersOutlined';
@@ -39,6 +40,7 @@ function SpoolCard({
 }) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const [confirmDone, setConfirmDone] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const qc = useQueryClient();
   const toast = useToast();
   const toggle = useMutation({
@@ -48,6 +50,16 @@ function SpoolCard({
       qc.invalidateQueries({ queryKey: keys.dashboard });
       setConfirmDone(false);
       toast.success(r.isActive ? 'Bobina reaberta.' : 'Bobina concluída.');
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  const remove = useMutation({
+    mutationFn: () => api.filaments.remove(s.id),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: keys.filaments });
+      qc.invalidateQueries({ queryKey: keys.dashboard });
+      setConfirmDelete(false);
+      toast.success('Bobina eliminada.');
     },
     onError: (e) => toast.error(errorMessage(e)),
   });
@@ -96,7 +108,22 @@ function SpoolCard({
           <MenuItem onClick={close(() => (s.isActive ? setConfirmDone(true) : toggle.mutate()))}>
             {s.isActive ? <TaskAltRounded fontSize="small" /> : <ReplayRounded fontSize="small" />} {s.isActive ? 'Marcar como concluída' : 'Reabrir bobina'}
           </MenuItem>
+          {/* Só se elimina uma bobina por usar (ex.: criada por engano); as usadas ficam para o histórico */}
+          <MenuItem onClick={close(() => setConfirmDelete(true))} disabled={!s.unused} sx={{ color: 'error.main' }}>
+            <DeleteOutlineRounded fontSize="small" />
+            <Box>
+              Eliminar
+              {!s.unused && (
+                <Typography variant="caption" component="div">
+                  Só bobinas ainda por usar
+                </Typography>
+              )}
+            </Box>
+          </MenuItem>
         </Menu>
+        <ConfirmDialog open={confirmDelete} title="Eliminar bobina?" confirmLabel="Eliminar" danger busy={remove.isPending} onClose={() => setConfirmDelete(false)} onConfirm={() => remove.mutate()}>
+          <b>«{s.name}»</b> ainda não foi usada ({formatGrams(s.currentStockGrams)}) e vai ser eliminada. Use isto para bobinas criadas por engano.
+        </ConfirmDialog>
         <ConfirmDialog open={confirmDone} title="Marcar bobina como concluída?" confirmLabel="Sim, está concluída" busy={toggle.isPending} onClose={() => setConfirmDone(false)} onConfirm={() => toggle.mutate()}>
           <b>«{s.name}»</b> passa a 0 g (tem {formatGrams(s.currentStockGrams)}) e deixa de aparecer ao criar produtos. Se a reabrir, volta ao stock que tinha.
         </ConfirmDialog>
@@ -140,7 +167,7 @@ export function FilamentsPage() {
   const { data, isLoading, error, refetch } = useFilaments();
   const [search, setSearch] = useState('');
   const [material, setMaterial] = useState('all');
-  const [stock, setStock] = useState<'all' | StockStatus | 'inactive'>('all');
+  const [stock, setStock] = useState<'in_use' | 'all' | StockStatus | 'inactive'>('in_use');
   const [editing, setEditing] = useState<{ open: boolean; filament: FilamentDto | null }>({ open: false, filament: null });
   const [movementFor, setMovementFor] = useState<FilamentDto | null>(null);
   const [historyFor, setHistoryFor] = useState<FilamentDto | null>(null);
@@ -155,6 +182,8 @@ export function FilamentsPage() {
     return sorted.filter((f) => {
       if (q && ![f.name, f.brand, f.materialType, f.color, f.colorCode].some((v) => v?.toLocaleLowerCase('pt-PT').includes(q))) return false;
       if (material !== 'all' && f.materialType !== material) return false;
+      // Em uso (por omissão): as gastas (0 g) e as concluídas não aparecem, mas ficam guardadas
+      if (stock === 'in_use') return f.isActive && f.stockStatus !== 'empty';
       if (stock === 'inactive') return !f.isActive;
       if (stock !== 'all' && (!f.isActive || f.stockStatus !== stock)) return false;
       return true;
@@ -225,11 +254,12 @@ export function FilamentsPage() {
                 ))}
               </TextField>
               <TextField select size="small" value={stock} onChange={(e) => setStock(e.target.value as typeof stock)} sx={{ minWidth: 190 }} slotProps={{ htmlInput: { 'aria-label': 'Filtrar por stock' } }}>
-                <MenuItem value="all">Todo o stock</MenuItem>
+                <MenuItem value="in_use">Em uso</MenuItem>
                 <MenuItem value="available">Disponível</MenuItem>
                 <MenuItem value="low">Stock baixo</MenuItem>
-                <MenuItem value="empty">Esgotado</MenuItem>
+                <MenuItem value="empty">Gastas (0 g)</MenuItem>
                 <MenuItem value="inactive">Concluídas</MenuItem>
+                <MenuItem value="all">Todas</MenuItem>
               </TextField>
             </Stack>
           </Card>

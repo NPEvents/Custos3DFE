@@ -1,8 +1,8 @@
 import CheckRounded from '@mui/icons-material/CheckRounded';
 import SearchRounded from '@mui/icons-material/SearchRounded';
-import { Box, ButtonBase, InputAdornment, Stack, TextField, ToggleButton, ToggleButtonGroup, Tooltip, Typography } from '@mui/material';
+import { Box, ButtonBase, InputAdornment, MenuItem, Stack, TextField, ToggleButton, ToggleButtonGroup, Tooltip, Typography } from '@mui/material';
 import { useState } from 'react';
-import { CATALOG_COLORS, FILAMENT_TYPES, findCatalogColor, type CatalogColor, type FilamentType } from '../contract';
+import { BRAND_TYPES, CATALOG_COLORS, FILAMENT_BRANDS, findCatalogColor, type CatalogColor, type FilamentBrand, type FilamentType } from '../contract';
 import { tokens } from '../theme/theme';
 
 /** Luminância relativa para escolher contraste (borda/ícone). */
@@ -42,7 +42,7 @@ const fold = (s: string) =>
     .toLowerCase();
 
 /**
- * Seletor das cores Bambu Lab: primeiro o tipo (PLA Matte / PLA Basic) e depois a cor.
+ * Seletor das cores do catálogo: primeiro a marca, depois o tipo (PLA Matte / PLA Basic) e a cor.
  * Cada cor mostra o nome e o código num tooltip; a pesquisa aceita nome ou código.
  */
 export function FilamentColorPicker({
@@ -61,14 +61,45 @@ export function FilamentColorPicker({
   current?: { hex: string | null; label: string };
 }) {
   const selected = findCatalogColor(value);
+  // Para já há só uma marca: fica escolhida à partida
+  const [brand, setBrand] = useState<FilamentBrand | ''>(FILAMENT_BRANDS.length === 1 ? FILAMENT_BRANDS[0] : '');
   const [chosenType, setChosenType] = useState<FilamentType | null>(initialType);
   const [search, setSearch] = useState('');
-  const type = chosenType ?? selected?.type ?? null;
+  const types = brand ? BRAND_TYPES[brand] : [];
+  const type = brand ? (chosenType ?? selected?.type ?? null) : null;
   const words = fold(search).split(/\s+/).filter(Boolean);
   const colors = CATALOG_COLORS.filter((x) => x.type === type && words.every((w) => fold(`${x.name} ${x.code}`).includes(w)));
 
   return (
     <Box>
+      <Typography component="label" htmlFor="filament-brand" variant="body2" sx={{ display: 'block', fontWeight: 500, mb: 0.75 }}>
+        Marca
+      </Typography>
+      <TextField
+        select
+        fullWidth
+        size="small"
+        id="filament-brand"
+        value={brand}
+        onChange={(e) => {
+          setBrand(e.target.value as FilamentBrand);
+          setChosenType(null);
+          setSearch('');
+        }}
+        slotProps={{ select: { displayEmpty: true }, htmlInput: { 'aria-label': 'Marca' } }}
+        sx={{ mb: 2 }}
+      >
+        <MenuItem value="" disabled>
+          Selecione a marca
+        </MenuItem>
+        {FILAMENT_BRANDS.map((b) => (
+          <MenuItem key={b} value={b}>
+            {b}
+          </MenuItem>
+        ))}
+      </TextField>
+      {brand && (
+      <>
       <Typography component="div" variant="body2" sx={{ fontWeight: 500, mb: 0.75 }}>
         Tipo de filamento
       </Typography>
@@ -84,7 +115,7 @@ export function FilamentColorPicker({
           setSearch('');
         }}
       >
-        {FILAMENT_TYPES.map((t) => (
+        {types.map((t) => (
           <ToggleButton key={t} value={t} sx={{ textTransform: 'none', fontWeight: 600, color: 'text.secondary', '&.Mui-selected': { color: 'text.primary' } }}>
             {t}
           </ToggleButton>
@@ -116,7 +147,11 @@ export function FilamentColorPicker({
               },
             }}
           />
-          <Box role="radiogroup" aria-label={`Cores ${type}`} sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.25, mt: 1.5 }}>
+          <Box
+            role="radiogroup"
+            aria-label={`Cores ${type}`}
+            sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.25, mt: 1.5, p: 0.5, mx: -0.5 }}
+          >
             {colors.map((x) => {
               const isSelected = x.code === value;
               return (
@@ -152,6 +187,8 @@ export function FilamentColorPicker({
           </Box>
         </Box>
       )}
+      </>
+      )}
 
       <Stack direction="row" spacing={1} sx={{ mt: 1, alignItems: 'center', minHeight: 24 }}>
         {selected ? (
@@ -165,7 +202,7 @@ export function FilamentColorPicker({
           <>
             {current && <ColorDot hex={current.hex} size={18} />}
             <Typography variant="body2" color={error ? 'error' : 'text.secondary'}>
-              {error ?? (current ? `Cor atual: ${current.label}` : type ? 'Escolha a cor.' : 'Escolha primeiro o tipo para ver as cores.')}
+              {error ?? (current ? `Cor atual: ${current.label}` : !brand ? 'Escolha primeiro a marca.' : type ? 'Escolha a cor.' : 'Escolha primeiro o tipo para ver as cores.')}
             </Typography>
           </>
         )}

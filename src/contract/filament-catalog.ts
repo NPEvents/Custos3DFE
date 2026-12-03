@@ -7,6 +7,11 @@ export const FILAMENT_TYPES = ['PLA Matte', 'PLA Basic'] as const;
 export type FilamentType = (typeof FILAMENT_TYPES)[number];
 
 export const FILAMENT_BRAND = 'Bambu Lab';
+/** Marcas disponíveis no catálogo (para já estático, só a Bambu Lab). */
+export const FILAMENT_BRANDS = [FILAMENT_BRAND] as const;
+export type FilamentBrand = (typeof FILAMENT_BRANDS)[number];
+/** Tipos de filamento de cada marca. */
+export const BRAND_TYPES: Record<FilamentBrand, readonly FilamentType[]> = { [FILAMENT_BRAND]: FILAMENT_TYPES };
 
 export interface CatalogColor {
   code: string;

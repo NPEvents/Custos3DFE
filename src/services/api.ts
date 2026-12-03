@@ -16,6 +16,9 @@ import type {
   OrderStatus,
   SalesListDto,
   SalesQuery,
+  StockAdjustInput,
+  StockAvailableQuery,
+  StockItemDto,
   CalculationHistoryDto,
   DashboardSummaryDto,
   FilamentCreateInput,
@@ -28,8 +31,6 @@ import type {
   ProductInput,
   ProductListDto,
   ProductListQuery,
-  ProductPreviewDto,
-  ProductPreviewInput,
   ProductUpdateInput,
   SalesSettingsDto,
   SalesSettingsInput,
@@ -93,8 +94,6 @@ export const api = {
     create: (b: PrinterInput) => request<PrinterDto>('POST', '/api/printers', b),
     update: (id: string, b: PrinterInput) => request<PrinterDto>('PUT', `/api/printers/${id}`, b),
     setActive: (id: string, isActive: boolean) => request<PrinterDto>('PATCH', `/api/printers/${id}/active`, { isActive }),
-    previewCost: (b: PrinterInput, signal?: AbortSignal) =>
-      request<{ machineCostPerHour: string }>('POST', '/api/printers/preview-cost', b, signal),
   },
 
   settings: {
@@ -105,6 +104,7 @@ export const api = {
   filaments: {
     list: () => request<FilamentDto[]>('GET', '/api/filaments'),
     get: (id: string) => request<FilamentDto>('GET', `/api/filaments/${id}`),
+    remove: (id: string) => request<void>('DELETE', `/api/filaments/${id}`),
     create: (b: FilamentCreateInput) => request<FilamentDto>('POST', '/api/filaments', b),
     update: (id: string, b: FilamentUpdateInput) => request<FilamentDto>('PUT', `/api/filaments/${id}`, b),
     setActive: (id: string, isActive: boolean) => request<FilamentDto>('PATCH', `/api/filaments/${id}/active`, { isActive }),
@@ -120,10 +120,16 @@ export const api = {
     create: (b: CostInput) => request<CostDto>('POST', '/api/costs', b),
     update: (id: string, b: CostInput) => request<CostDto>('PUT', `/api/costs/${id}`, b),
     remove: (id: string) => request<void>('DELETE', `/api/costs/${id}`),
+    setLiquidated: (id: string, liquidated: boolean) => request<CostDto>('PATCH', `/api/costs/${id}/liquidated`, { liquidated }),
   },
 
   catalog: (search: string, limit = 8, signal?: AbortSignal) =>
     request<CatalogProductDto[]>('GET', `/api/catalog/products${qs({ search, limit })}`, undefined, signal),
+
+  stock: {
+    items: (q: StockAvailableQuery, signal?: AbortSignal) => request<StockItemDto[]>('GET', `/api/stock/items${qs(q)}`, undefined, signal),
+    adjust: (id: string, b: StockAdjustInput) => request<StockItemDto>('PATCH', `/api/stock/items/${id}`, b),
+  },
 
   orders: {
     list: (q: OrderListQuery) => request<OrderListDto>('GET', `/api/orders${qs(q)}`),
@@ -154,8 +160,6 @@ export const api = {
     bulkStatus: (ids: string[], status: PrintStatus) => request<BulkResultDto>('POST', '/api/products/bulk-status', { ids, status }),
     bulkPrice: (ids: string[], actualSalePriceCents: number) => request<BulkResultDto>('POST', '/api/products/bulk-update', { ids, changes: { actualSalePriceCents } }),
     bulkDelete: (ids: string[]) => request<BulkResultDto>('POST', '/api/products/bulk-delete', { ids }),
-    preview: (b: ProductPreviewInput, signal?: AbortSignal) =>
-      request<ProductPreviewDto>('POST', '/api/products/preview-calculation', b, signal),
   },
 };
 

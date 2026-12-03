@@ -1,12 +1,11 @@
 import SearchRounded from '@mui/icons-material/SearchRounded';
-import { Autocomplete, Box, InputAdornment, Stack, TextField, Typography } from '@mui/material';
+import { Autocomplete, Box, InputAdornment, TextField, Typography } from '@mui/material';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import type { CatalogProductDto } from '../contract';
-import { formatCents } from '../lib/format';
+import { totalGrams, type CatalogProductDto } from '../contract';
+import { formatCents, formatFilamentCount, formatGrams } from '../lib/format';
 import { api } from '../services/api';
 import { tokens } from '../theme/theme';
-import { ColorDot } from './color';
 import { ProductImage } from './ProductImage';
 
 /**
@@ -76,12 +75,9 @@ export function ProductSearch({
               <Typography variant="body2" sx={{ fontWeight: 500 }} noWrap>
                 {o.name}
               </Typography>
-              <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
-                <ColorDot hex={o.spoolColorHex} size={10} />
-                <Typography variant="caption" noWrap>
-                  {o.spoolName}
-                </Typography>
-              </Stack>
+              <Typography variant="caption" noWrap component="div">
+                {formatFilamentCount(o.filaments.length)} · {formatGrams(totalGrams(o.filaments))}
+              </Typography>
             </Box>
             <Typography variant="body2" className="tabular" sx={{ fontWeight: 600, flexShrink: 0 }}>
               {formatCents(o.priceCents)}

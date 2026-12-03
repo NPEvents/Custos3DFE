@@ -46,12 +46,27 @@ function LineColor({ code }: { code: string | null }) {
   );
 }
 
+type Picking = { key: number; anchor: HTMLElement; up: boolean; maxHeight: number };
+
+/**
+ * O seletor fica preso ao botão e não se mexe quando aparecem as cores: abre para baixo com a altura
+ * que lá houver (o resto ganha scroll). Só sem espaço em baixo abre para cima, já com a altura final.
+ */
+function pickingAt(key: number, anchor: HTMLElement): Picking {
+  const MARGIN = 16;
+  const r = anchor.getBoundingClientRect();
+  const below = window.innerHeight - r.bottom - MARGIN;
+  const above = r.top - MARGIN;
+  const up = below < 240 && above > below;
+  return { key, anchor, up, maxHeight: Math.floor(up ? Math.min(above, 560) : below) };
+}
+
 export function FilamentPurchaseDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const blank = { price: '', factor: '', weight: '', threshold: '' };
   const [f, setF] = useState(blank);
   const [lines, setLines] = useState<Line[]>([newLine()]);
   const [errors, setErrors] = useState<FieldErrors>({});
-  const [picking, setPicking] = useState<{ key: number; anchor: HTMLElement } | null>(null);
+  const [picking, setPicking] = useState<Picking | null>(null);
   const toast = useToast();
   const refresh = useInvalidateFilaments();
 
@@ -100,6 +115,7 @@ export function FilamentPurchaseDialog({ open, onClose }: { open: boolean; onClo
       const field = String(i.path[2] ?? 'items');
       errs[field === 'name' ? 'lines' : field] ??= field === 'name' ? 'Escolha a cor de cada linha.' : i.message;
     }
+    if (!f.price.trim()) errs.pricePerKgCents = 'Obrigatório: indique o preço por kg.';
     setErrors(errs);
     if (r.success) mutation.mutate(body);
   };
@@ -133,7 +149,7 @@ export function FilamentPurchaseDialog({ open, onClose }: { open: boolean; onClo
     >
       <Stack spacing={3}>
         <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' } }}>
-          <DecimalField label="Preço por kg (€)" placeholder="10,00" {...field('price', 'pricePerKgCents')} />
+          <DecimalField label="Preço por kg (€)" placeholder="Ex.: 18,00" {...field('price', 'pricePerKgCents')} helperText={errors.pricePerKgCents ?? 'Obrigatório.'} />
           <DecimalField label="Peso por bobina (g)" placeholder="1000" {...field('weight', 'initialWeightGrams')} />
           <DecimalField label="Fator de eficiência" placeholder="1,1" {...field('factor', 'efficiencyFactor')} />
           <DecimalField label="Aviso stock baixo (g)" placeholder="100" {...field('threshold', 'lowStockThresholdGrams')} />
@@ -148,7 +164,7 @@ export function FilamentPurchaseDialog({ open, onClose }: { open: boolean; onClo
               <Stack key={l.key} direction="row" spacing={1} sx={{ alignItems: 'center' }}>
                 <ButtonBase
                   aria-label={`Escolher a cor da linha ${i + 1}`}
-                  onClick={(e) => setPicking({ key: l.key, anchor: e.currentTarget })}
+                  onClick={(e) => setPicking(pickingAt(l.key, e.currentTarget))}
                   aria-haspopup="dialog"
                   sx={{ flex: 1, minWidth: 0, height: 45, px: 1.5, gap: 1.25, justifyContent: 'flex-start', borderRadius: 2, border: `1px solid ${tokens.border}`, bgcolor: 'background.paper' }}
                 >
@@ -182,7 +198,14 @@ export function FilamentPurchaseDialog({ open, onClose }: { open: boolean; onClo
         </Box>
       </Stack>
 
-      <Popover open={!!picking} anchorEl={picking?.anchor ?? null} onClose={() => setPicking(null)} anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }} slotProps={{ paper: { sx: { p: 2, width: 360, maxWidth: '100%', borderRadius: 3 } } }}>
+      <Popover
+        open={!!picking}
+        anchorEl={picking?.anchor ?? null}
+        onClose={() => setPicking(null)}
+        anchorOrigin={{ vertical: picking?.up ? 'top' : 'bottom', horizontal: 'left' }}
+        transformOrigin={{ vertical: picking?.up ? 'bottom' : 'top', horizontal: 'left' }}
+        slotProps={{ paper: { sx: { p: 2, width: 360, maxWidth: '100%', ...(picking?.up ? { height: picking.maxHeight } : { maxHeight: picking?.maxHeight }), overflowY: 'auto', borderRadius: 3 } } }}
+      >
         {picked && (
           <FilamentColorPicker
             value={picked.colorCode}

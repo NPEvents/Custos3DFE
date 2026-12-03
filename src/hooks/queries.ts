@@ -1,4 +1,4 @@
-import type { OrderDto, OrderListDto, OrderListQuery, PrintStatus, ProductDto, ProductListDto, ProductListQuery, SalesQuery } from '../contract';
+import type { OrderDto, OrderListDto, OrderListQuery, PrintStatus, ProductDto, ProductListDto, ProductListQuery, SalesQuery, StockAvailableQuery } from '../contract';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../services/api';
 
@@ -17,6 +17,8 @@ export const keys = {
   orderList: (q: OrderListQuery) => ['orders', 'list', q] as const,
   order: (id: string) => ['orders', 'detail', id] as const,
   sales: (q: SalesQuery) => ['orders', 'sales', q] as const,
+  /** Fica debaixo de «orders»: muda sempre que as encomendas ou os stocks mudam. */
+  stockItems: (q: StockAvailableQuery) => ['orders', 'stock-items', q] as const,
 };
 
 export const useDashboard = () => useQuery({ queryKey: keys.dashboard, queryFn: api.dashboard });
@@ -87,13 +89,24 @@ export const useOrders = (q: OrderListQuery) =>
   useQuery({ queryKey: keys.orderList(q), queryFn: () => api.orders.list(q), placeholderData: keepPreviousData });
 export const useOrder = (id: string | undefined) =>
   useQuery({ queryKey: keys.order(id ?? ''), queryFn: () => api.orders.get(id!), enabled: !!id });
+export const useStockItems = (q: StockAvailableQuery, enabled = true) =>
+  useQuery({ queryKey: keys.stockItems(q), queryFn: ({ signal }) => api.stock.items(q, signal), placeholderData: keepPreviousData, enabled });
 export const useSales = (q: SalesQuery) =>
   useQuery({ queryKey: keys.sales(q), queryFn: () => api.sales(q), placeholderData: keepPreviousData });
 
-/** Invalida encomendas e vendas (a lista de vendas também usa a chave «orders»). */
+/**
+ * Invalida encomendas e vendas (a lista de vendas também usa a chave «orders»). Os custos ficam
+ * marcados como antigos (o uso dos extras vem das encomendas) e só são pedidos ao abrir o ecrã.
+ */
 export function useInvalidateOrders() {
   const qc = useQueryClient();
-  return () => qc.invalidateQueries({ queryKey: keys.orders });
+  // As encomendas gastam extras e bobinas: esses ecrãs recarregam quando forem abertos
+  // deletedId: encomenda acabada de eliminar (o detalhe dela não volta a ser pedido)
+  return (deletedId?: string) =>
+    Promise.all([
+      qc.invalidateQueries({ queryKey: keys.orders, predicate: (q) => !deletedId || q.queryKey[2] !== deletedId }),
+      ...[keys.costs, keys.filaments, keys.dashboard].map((queryKey) => qc.invalidateQueries({ queryKey, refetchType: 'none' })),
+    ]);
 }
 
 /**
@@ -106,7 +119,7 @@ export function useApplyOrder() {
     qc.setQueryData(keys.order(o.id), o);
     qc.setQueriesData<OrderListDto>({ queryKey: ['orders', 'list'] }, (d) => d && { ...d, items: d.items.map((i) => (i.id === o.id ? o : i)) });
     if (o.status !== previousStatus) {
-      await Promise.all([['orders', 'list'], ['orders', 'sales']].map((queryKey) => qc.invalidateQueries({ queryKey })));
+      await Promise.all([['orders', 'list'], ['orders', 'sales'], ['orders', 'stock-items']].map((queryKey) => qc.invalidateQueries({ queryKey })));
     }
   };
 }

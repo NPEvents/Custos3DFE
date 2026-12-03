@@ -12,6 +12,7 @@ import { OrderDetailPage } from '../features/orders/OrderDetailPage';
 import { OrderFormPage } from '../features/orders/OrderFormPage';
 import { OrdersPage } from '../features/orders/OrdersPage';
 import { SalesPage } from '../features/sales/SalesPage';
+import { StockPage } from '../features/stock/StockPage';
 import { SalesSettingsPage } from '../features/settings/SalesSettingsPage';
 import { Layout } from './Layout';
 import SearchOffRounded from '@mui/icons-material/SearchOffRounded';
@@ -44,6 +45,10 @@ const router = createBrowserRouter([
       { path: '/encomendas/nova', element: <OrderFormPage /> },
       { path: '/encomendas/:id', element: <OrderDetailPage /> },
       { path: '/encomendas/:id/editar', element: <OrderFormPage /> },
+      { path: '/stock', element: <StockPage /> },
+      { path: '/stock/novo', element: <OrderFormPage kind="stock" /> },
+      { path: '/stock/:id', element: <OrderDetailPage /> },
+      { path: '/stock/:id/editar', element: <OrderFormPage kind="stock" /> },
       { path: '/vendas', element: <SalesPage /> },
       { path: '/custos', element: <CostsPage /> },
       { path: '/parametros/impressoras', element: <PrintersPage /> },

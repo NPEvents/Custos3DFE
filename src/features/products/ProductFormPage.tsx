@@ -1,12 +1,21 @@
+import AddRounded from '@mui/icons-material/AddRounded';
 import ArrowBackRounded from '@mui/icons-material/ArrowBackRounded';
 import AutoAwesomeOutlined from '@mui/icons-material/AutoAwesomeOutlined';
 import AutorenewRounded from '@mui/icons-material/AutorenewRounded';
-import { Alert, Box, Button, Card, MenuItem, Stack, ToggleButton, ToggleButtonGroup, Tooltip, Typography } from '@mui/material';
+import DeleteOutlineRounded from '@mui/icons-material/DeleteOutlineRounded';
+import { Alert, Box, Button, IconButton, InputAdornment, MenuItem, Stack, ToggleButton, ToggleButtonGroup, Tooltip, Typography } from '@mui/material';
 import {
+  calcInputs,
+  computeProductCents,
+  DEFAULT_FILAMENT,
+  MAX_FILAMENTS,
+  totalGrams,
   PRINT_STATUS_LABELS,
   PRINT_STATUSES,
   productInputSchema,
-  type FilamentDto,
+  ratesForEdit,
+  ratesFromCurrent,
+  ratioToPercent,
   type PrintStatus,
   type ProductDto,
   type ProductPreviewDto,
@@ -15,24 +24,31 @@ import { useMutation } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
-import { ColorDot } from '../../components/color';
 import { statusColors, statusIcon } from '../../components/status';
 import { useToast } from '../../components/toast';
 import { DecimalField, ErrorState, FormField, InfoBox, LoadingState, PageHeader, SectionCard } from '../../components/ui';
-import { useApplyProduct, useFilaments, useInvalidateAll, usePrinters, useProduct } from '../../hooks/queries';
+import { useApplyProduct, useCosts, useInvalidateAll, usePrinters, useProduct, useSalesSettings } from '../../hooks/queries';
 import { apiFieldErrors, numOrNaN, validate, type FieldErrors } from '../../lib/forms';
 import { centsOr, centsToInputText, eurosTextToCents, formatCents, formatDuration, formatFactor, formatGrams, formatPerHour, parseDecimal, toInputText } from '../../lib/format';
-import { api, ApiError, errorMessage } from '../../services/api';
+import { api, errorMessage } from '../../services/api';
 import { tokens } from '../../theme/theme';
 import { CalcSummary } from './CalcSummary';
 import { ExtrasField, extraQty, type ExtraLine } from './ExtrasField';
 import { ImageField } from './ImageField';
 
+/** Um filamento do produto (uma cor): só o peso; a bobina escolhe-se na encomenda. */
+interface FilamentLine {
+  key: number;
+  grams: string;
+}
+
+let filamentKey = 0;
+const newFilament = (grams = ''): FilamentLine => ({ key: ++filamentKey, grams });
+
 interface Form {
   name: string;
-  spoolId: string;
   printerId: string;
-  grams: string;
+  filaments: FilamentLine[];
   hours: string;
   minutes: string;
   additional: string;
@@ -45,11 +61,10 @@ interface Form {
   extras: ExtraLine[];
 }
 
-const emptyForm: Form = {
+const emptyForm = (): Form => ({
   name: '',
-  spoolId: '',
   printerId: '',
-  grams: '',
+  filaments: [newFilament()],
   hours: '',
   minutes: '',
   additional: '',
@@ -60,13 +75,12 @@ const emptyForm: Form = {
   imageRef: '',
   modelUrl: '',
   extras: [],
-};
+});
 
 const fromProduct = (p: ProductDto): Form => ({
   name: p.name,
-  spoolId: p.spool.id,
   printerId: p.printer.id,
-  grams: toInputText(p.filamentGrams),
+  filaments: p.filaments.map((f) => newFilament(toInputText(f.grams))),
   hours: String(p.printHours),
   minutes: String(p.printMinutes),
   additional: centsToInputText(p.additionalCostCents),
@@ -88,9 +102,8 @@ function toPayload(f: Form) {
   const sale = eurosTextToCents(f.salePrice);
   return {
     name: f.name,
-    spoolId: f.spoolId,
     printerId: f.printerId,
-    filamentGrams: numOrNaN(parseDecimal(f.grams)),
+    filaments: f.filaments.map((x) => ({ grams: numOrNaN(parseDecimal(x.grams)) })),
     printHours: int(f.hours),
     printMinutes: int(f.minutes),
     additionalCostCents: centsOr(f.additional, 0),
@@ -104,7 +117,14 @@ function toPayload(f: Form) {
   };
 }
 
-const spoolLabel = (s: FilamentDto) => `${s.name} — ${formatGrams(s.currentStockGrams)}`;
+/** Erro de cada filamento (validado aqui, para mostrar na linha certa). */
+const filamentError = (g: string): string | null => {
+  const n = parseDecimal(g);
+  if (n === null) return 'Indique o peso em gramas.';
+  if (Number.isNaN(n) || n <= 0) return 'O peso tem de ser maior que zero.';
+  if (!Number.isInteger(n)) return 'Indique um número inteiro de gramas.';
+  return null;
+};
 
 export function ProductFormPage() {
   const { id } = useParams();
@@ -114,18 +134,17 @@ export function ProductFormPage() {
   const invalidate = useInvalidateAll();
   const applyProduct = useApplyProduct();
   const product = useProduct(id);
-  const filaments = useFilaments();
   const printers = usePrinters();
+  const settings = useSalesSettings();
+  const costs = useCosts();
 
   const [form, setForm] = useState<Form>(emptyForm);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [recalculate, setRecalculate] = useState(false);
   const [confirmRecalc, setConfirmRecalc] = useState(false);
-  const [preview, setPreview] = useState<ProductPreviewDto | null>(null);
-  const [previewLoading, setPreviewLoading] = useState(false);
   const initialized = useRef(false);
 
-  // Inicialização do formulário (edição: dados do produto; criação: primeira bobina/impressora disponíveis)
+  // Inicialização do formulário (edição: dados do produto; criação: primeira impressora disponível)
   useEffect(() => {
     if (initialized.current) return;
     if (isEdit) {
@@ -133,35 +152,29 @@ export function ProductFormPage() {
         setForm(fromProduct(product.data));
         initialized.current = true;
       }
-    } else if (filaments.data && printers.data) {
-      const spool = filaments.data.find((s) => s.isActive && s.currentStockGrams > 0);
+    } else if (printers.data) {
       const printer = printers.data.find((p) => p.isActive);
-      setForm((f) => ({ ...f, spoolId: spool?.id ?? '', printerId: printer?.id ?? '' }));
+      setForm((f) => ({ ...f, printerId: printer?.id ?? '' }));
       initialized.current = true;
     }
-  }, [isEdit, product.data, filaments.data, printers.data]);
+  }, [isEdit, product.data, printers.data]);
 
   const original = product.data;
-  const spoolOptions = useMemo(
-    () => (filaments.data ?? []).filter((s) => s.isActive || s.id === original?.spool.id),
-    [filaments.data, original],
-  );
   const printerOptions = useMemo(() => (printers.data ?? []).filter((p) => p.isActive || p.id === original?.printer.id), [printers.data, original]);
-  const selectedSpool = filaments.data?.find((s) => s.id === form.spoolId);
   const selectedPrinter = printers.data?.find((p) => p.id === form.printerId);
 
-  // Pré-visualização no backend (debounce + cancelamento de pedidos antigos)
-  const previewKey = JSON.stringify([form.spoolId, form.printerId, form.grams, form.hours, form.minutes, form.additional, form.laborMinutes, form.salePrice, form.extras, recalculate]);
-  useEffect(() => {
+  // Pré-visualização calculada aqui, com as mesmas fórmulas e regras do backend (sem pedidos à API).
+  // Ao gravar, o backend volta a calcular e é esse o valor que fica.
+  const preview = useMemo<ProductPreviewDto | null>(() => {
     const p = toPayload(form);
-    const grams = parseDecimal(form.grams) ?? 0;
+    // Filamentos ainda por preencher contam como 0 g na pré-visualização
+    const grams = form.filaments.map((f) => parseDecimal(f.grams) ?? 0);
     const additional = centsOr(form.additional, 0);
     const sale = p.actualSalePriceCents;
     if (
-      !p.spoolId ||
-      !p.printerId ||
-      Number.isNaN(grams) ||
-      grams < 0 ||
+      !selectedPrinter ||
+      !settings.data ||
+      grams.some((g) => Number.isNaN(g) || g < 0) ||
       [p.printHours, p.printMinutes, p.laborMinutes].some((n) => Number.isNaN(n) || n < 0) ||
       p.printMinutes > 59 ||
       p.extras.some((x) => !(x.quantity > 0)) ||
@@ -169,44 +182,38 @@ export function ProductFormPage() {
       additional < 0 ||
       (sale !== null && (Number.isNaN(sale) || sale < 0))
     ) {
-      return;
+      return null;
     }
-    const ctrl = new AbortController();
-    const t = setTimeout(() => {
-      setPreviewLoading(true);
-      api.products
-        .preview(
-          {
-            spoolId: p.spoolId,
-            printerId: p.printerId,
-            filamentGrams: Math.round(grams * 100) / 100,
-            printHours: p.printHours,
-            printMinutes: p.printMinutes,
-            additionalCostCents: additional,
-            extras: p.extras,
-            laborMinutes: p.laborMinutes,
-            actualSalePriceCents: sale,
-            productId: id ?? null,
-            recalculate,
-          },
-          ctrl.signal,
-        )
-        .then((r) => setPreview(r))
-        .catch((e) => {
-          if ((e as Error).name !== 'AbortError' && !(e instanceof ApiError && e.status === 400)) setPreview(null);
-        })
-        .finally(() => !ctrl.signal.aborted && setPreviewLoading(false));
-    }, 250);
-    return () => {
-      clearTimeout(t);
-      ctrl.abort();
+    const current = ratesFromCurrent(selectedPrinter, settings.data);
+    const keepSnapshot = !!original && !recalculate;
+    const samePrinter = original?.printer.id === selectedPrinter.id;
+    const rates = keepSnapshot ? ratesForEdit(original.snapshot, current, samePrinter) : current;
+    // Extras: preço guardado na linha; em recálculo, o preço atual do custo
+    const extras = form.extras.map((e) => ({
+      ...e,
+      quantity: extraQty(e),
+      unitCostCents: (recalculate ? costs.data?.find((c) => c.id === e.costId)?.unitCostCents : undefined) ?? e.unitCostCents,
+    }));
+    const inputs = calcInputs(
+      { filaments: grams.map((g) => ({ grams: Math.round(g * 100) / 100 })), printHours: p.printHours, printMinutes: p.printMinutes, laborMinutes: p.laborMinutes, additionalCostCents: additional, actualSalePriceCents: sale },
+      extras,
+    );
+    return {
+      durationMinutes: inputs.printDurationMinutes,
+      ...computeProductCents(rates, inputs),
+      parameters: {
+        filamentPricePerKgCents: rates.filamentPricePerKgCents,
+        efficiencyFactor: Number(rates.efficiencyFactor),
+        machineCostPerHour: rates.machineCostPerHour,
+        vatPercent: ratioToPercent(rates.vatRate),
+        marginPercent: ratioToPercent(rates.saleMarginRate),
+        laborHourlyRateCents: rates.laborHourlyRateCents,
+        source: !keepSnapshot ? 'current' : samePrinter ? 'snapshot' : 'mixed',
+      },
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [previewKey, id]);
-
-  const grams = parseDecimal(form.grams);
-  const exceedsStock = !!preview && grams !== null && !Number.isNaN(grams) && grams > preview.stock.availableGrams;
-  const availableGrams = preview?.stock.availableGrams ?? selectedSpool?.currentStockGrams;
+  }, [form, selectedPrinter, settings.data, costs.data, original, recalculate]);
+  const previewLoading = settings.isLoading;
+  const filamentsTotal = totalGrams(form.filaments.map((f) => ({ grams: Math.max(0, parseDecimal(f.grams) ?? 0) || 0 })));
 
   const mutation = useMutation({
     mutationFn: (b: ReturnType<typeof toPayload>) => (isEdit ? api.products.update(id!, { ...b, recalculate }) : api.products.create(b)),
@@ -227,7 +234,11 @@ export function ProductFormPage() {
     if (mutation.isPending) return;
     const b = toPayload(form);
     const { errors: errs } = validate(productInputSchema, b);
-    if (exceedsStock && !errs.filamentGrams) errs.filamentGrams = `Excede o stock disponível (${formatGrams(availableGrams ?? 0)}).`;
+    form.filaments.forEach((f, i) => {
+      const msg = filamentError(f.grams);
+      if (msg) errs[`filaments.${i}`] = msg;
+    });
+    if (errs.filaments && form.filaments.length > 0 && form.filaments.every((f) => !filamentError(f.grams))) delete errs.filaments;
     setErrors(errs);
     if (Object.keys(errs).length > 0) {
       toast.error('Corrija os campos assinalados.');
@@ -245,24 +256,36 @@ export function ProductFormPage() {
   });
 
   // ---- estados de carregamento ----
-  if ((isEdit && product.isLoading) || filaments.isLoading || printers.isLoading) return <LoadingState />;
+  if ((isEdit && product.isLoading) || printers.isLoading) return <LoadingState />;
   if (isEdit && product.error) return <ErrorState message={errorMessage(product.error)} onRetry={() => product.refetch()} />;
-  if (filaments.error || printers.error) return <ErrorState message={errorMessage(filaments.error ?? printers.error)} />;
+  if (printers.error) return <ErrorState message={errorMessage(printers.error)} />;
 
-  const noSpools = !isEdit && !(filaments.data ?? []).some((s) => s.isActive && s.currentStockGrams > 0);
   const noPrinters = !isEdit && !(printers.data ?? []).some((p) => p.isActive);
 
-  const gramsField = field('grams', 'filamentGrams');
-  if (exceedsStock && !gramsField.error) {
-    gramsField.error = true;
-    gramsField.helperText = `Excede o stock disponível (${formatGrams(availableGrams ?? 0)}). Não é possível gravar.`;
-  }
+  const setFilament = (key: number, grams: string) => {
+    setForm((f) => ({ ...f, filaments: f.filaments.map((x) => (x.key === key ? { ...x, grams } : x)) }));
+    setErrors((e) => {
+      const i = form.filaments.findIndex((x) => x.key === key);
+      if (!e[`filaments.${i}`] && !e.filaments) return e;
+      const { [`filaments.${i}`]: _gone, filaments: _all, ...rest } = e;
+      return rest;
+    });
+  };
+  const addFilament = () => setForm((f) => ({ ...f, filaments: [...f.filaments, newFilament()] }));
+  const removeFilament = (key: number) => {
+    setForm((f) => ({ ...f, filaments: f.filaments.filter((x) => x.key !== key) }));
+    setErrors((e) => Object.fromEntries(Object.entries(e).filter(([k]) => !k.startsWith('filaments'))));
+  };
 
   return (
     <>
       <PageHeader
         title={isEdit ? `Editar ${original?.name ?? ''}` : 'Novo produto'}
-        subtitle={isEdit ? 'Ao guardar, o consumo de stock é ajustado pela diferença.' : 'Preenche os dados da impressão. Os custos são calculados automaticamente.'}
+        subtitle={
+          isEdit
+            ? 'O produto é um modelo: alterá-lo não muda as encomendas já feitas nem o stock.'
+            : 'Indique os filamentos e o peso de cada um. O custo é estimado; as bobinas escolhem-se na encomenda.'
+        }
         actions={
           <Button variant="outlined" startIcon={<ArrowBackRounded />} component={Link} to={isEdit ? `/produtos/${id}` : '/produtos'}>
             {isEdit ? 'Voltar ao detalhe' : 'Voltar'}
@@ -270,11 +293,9 @@ export function ProductFormPage() {
         }
       />
 
-      {(noSpools || noPrinters) && (
+      {noPrinters && (
         <Alert severity="info" sx={{ mb: 2.5, borderRadius: 3 }}>
-          Para registar um produto precisa de pelo menos {noPrinters && <Link to="/parametros/impressoras">uma impressora ativa</Link>}
-          {noPrinters && noSpools && ' e '}
-          {noSpools && <Link to="/parametros/filamentos">uma bobina com stock</Link>}.
+          Para registar um produto precisa de pelo menos <Link to="/parametros/impressoras">uma impressora ativa</Link>.
         </Alert>
       )}
 
@@ -297,37 +318,64 @@ export function ProductFormPage() {
             </Stack>
           </SectionCard>
 
-          <SectionCard title="Material" subtitle="A bobina define o preço e o fator de eficiência usados no cálculo.">
-            <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' } }}>
-              <FormField label="Filamento / bobina" select {...field('spoolId', 'spoolId')} slotProps={{ select: { displayEmpty: true } }}>
-                <MenuItem value="" disabled>
-                  Selecione uma bobina
-                </MenuItem>
-                {spoolOptions.map((s) => {
-                  const isCurrent = s.id === original?.spool.id;
-                  return (
-                    <MenuItem key={s.id} value={s.id} disabled={!isCurrent && s.currentStockGrams <= 0}>
-                      <Box component="span" sx={{ display: 'inline-flex', mr: 1.25 }}>
-                        <ColorDot hex={s.colorHex} />
-                      </Box>
-                      {spoolLabel(s)}
-                      {s.currentStockGrams <= 0 && !isCurrent ? ' (esgotada)' : ''}
-                      {!s.isActive ? ' (concluída)' : ''}
-                    </MenuItem>
-                  );
-                })}
-              </FormField>
-              <DecimalField label="Peso consumido (g)" placeholder="0" {...gramsField} />
-            </Box>
-            {selectedSpool && (
-              <InfoBox>
-                <b style={{ color: tokens.text }}>{[selectedSpool.materialType, selectedSpool.color].filter(Boolean).join(' · ') || selectedSpool.name}</b>
-                {' · '}
-                {formatCents(preview?.parameters.filamentPricePerKgCents ?? selectedSpool.pricePerKgCents)}/kg · fator{' '}
-                {formatFactor(preview?.parameters.efficiencyFactor ?? selectedSpool.efficiencyFactor)} ·{' '}
-                <b style={{ color: exceedsStock ? tokens.error : tokens.text }}>{formatGrams(availableGrams ?? 0)} disponíveis</b>
-              </InfoBox>
+          <SectionCard
+            title="Filamentos"
+            subtitle="Um por cor, com o peso que gasta. A bobina de cada um escolhe-se na encomenda; aqui o custo é estimado com o filamento default."
+          >
+            <Stack spacing={1.5} role="list" aria-label="Filamentos do produto">
+              {form.filaments.map((f, i) => {
+                const err = errors[`filaments.${i}`];
+                return (
+                  <Box key={f.key} role="listitem">
+                    <FormField
+                      label={`Filamento ${i + 1} — peso consumido (g)`}
+                      placeholder="0"
+                      value={f.grams}
+                      autoFocus={isEdit ? false : i > 0 && f.grams === '' && i === form.filaments.length - 1}
+                      // Só gramas inteiras: letras, vírgulas e pontos são ignorados ao escrever
+                      onChange={(e) => setFilament(f.key, e.target.value.replace(/\D/g, '').slice(0, 6))}
+                      error={!!err}
+                      helperText={err}
+                      slotProps={{
+                        htmlInput: { inputMode: 'numeric', pattern: '[0-9]*', autoComplete: 'off' },
+                        input: {
+                          endAdornment: (
+                            <InputAdornment position="end" sx={{ gap: 0.5 }}>
+                              <Typography variant="body2" color="text.secondary">
+                                g
+                              </Typography>
+                              {form.filaments.length > 1 && (
+                                <Tooltip title="Remover filamento">
+                                  <IconButton size="small" edge="end" aria-label={`Remover filamento ${i + 1}`} onClick={() => removeFilament(f.key)} sx={{ color: 'text.secondary' }}>
+                                    <DeleteOutlineRounded fontSize="small" />
+                                  </IconButton>
+                                </Tooltip>
+                              )}
+                            </InputAdornment>
+                          ),
+                        },
+                      }}
+                    />
+                  </Box>
+                );
+              })}
+            </Stack>
+            {errors.filaments && (
+              <Typography variant="caption" color="error" sx={{ display: 'block', mt: 1 }}>
+                {errors.filaments}
+              </Typography>
             )}
+            <Button variant="outlined" startIcon={<AddRounded />} onClick={addFilament} disabled={form.filaments.length >= MAX_FILAMENTS} sx={{ mt: 2 }}>
+              Adicionar filamento
+            </Button>
+            <InfoBox>
+              <b style={{ color: tokens.text }}>{DEFAULT_FILAMENT.name}</b> · {formatCents(preview?.parameters.filamentPricePerKgCents ?? DEFAULT_FILAMENT.pricePerKgCents)}/kg · fator{' '}
+              {formatFactor(preview?.parameters.efficiencyFactor ?? DEFAULT_FILAMENT.efficiencyFactor)} ·{' '}
+              <b style={{ color: tokens.text }}>
+                {form.filaments.length === 1 ? '1 filamento' : `${form.filaments.length} filamentos`} · {formatGrams(filamentsTotal)}
+              </b>
+              <br />O custo real é calculado na encomenda, com o preço de cada bobina escolhida.
+            </InfoBox>
           </SectionCard>
 
           <SectionCard title="Impressão">
@@ -416,7 +464,7 @@ export function ProductFormPage() {
                     title={
                       preview && preview.totalCostCents > 0
                         ? `Copia o preço sugerido com IVA (${formatCents(preview.suggestedSaleWithVatCents)}) para este campo`
-                        : 'Disponível depois de indicar a bobina, a impressora e o peso consumido'
+                        : 'Disponível depois de indicar a impressora e o peso dos filamentos'
                     }
                   >
                     <span style={{ marginTop: 27, flexShrink: 0 }}>
@@ -472,7 +520,7 @@ export function ProductFormPage() {
 
         <Box sx={{ position: { lg: 'sticky' }, top: { lg: tokens.topbarHeight + 24 } }}>
           <CalcSummary preview={preview} loading={previewLoading} />
-          <Button type="submit" variant="contained" fullWidth size="large" disabled={mutation.isPending || exceedsStock || noSpools || noPrinters} sx={{ mt: 2, minHeight: 48, fontSize: '1rem' }}>
+          <Button type="submit" variant="contained" fullWidth size="large" disabled={mutation.isPending || noPrinters} sx={{ mt: 2, minHeight: 48, fontSize: '1rem' }}>
             {mutation.isPending ? 'A guardar…' : isEdit ? 'Guardar alterações' : 'Criar produto'}
           </Button>
           <Typography variant="caption" component="p" sx={{ textAlign: 'center', mt: 1.25 }}>
@@ -491,7 +539,7 @@ export function ProductFormPage() {
           setConfirmRecalc(false);
         }}
       >
-        Os custos e o preço sugerido passarão a usar os valores atuais da bobina, da impressora e da configuração de venda. Os valores anteriores ficam guardados no
+        Os custos e o preço sugerido passarão a usar os valores atuais da impressora, do filamento default e da configuração de venda. Os valores anteriores ficam guardados no
         histórico de cálculo do produto. A alteração só é aplicada quando guardar.
       </ConfirmDialog>
     </>

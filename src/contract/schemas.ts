@@ -175,6 +175,8 @@ export const costInputSchema = z.object({
 });
 export type CostInput = z.input<typeof costInputSchema>;
 
+export const costLiquidatedSchema = z.object({ liquidated: z.boolean({ error: 'Indique se o custo está liquidado.' }) });
+
 /** Extras de um produto (custos associados). */
 const extrasField = z
   .array(
@@ -195,12 +197,22 @@ const extrasField = z
 // Produtos
 // ---------------------------------------------------------------------------
 
+/** Gramas de um filamento: > 0, no máximo 2 casas decimais. */
+const filamentGrams = (label: string) =>
+  grams(label).pipe(z.number().gt(0, `${label} tem de ser maior que zero.`).max(100_000, `${label}: valor demasiado elevado.`));
+
+export const MAX_FILAMENTS = 16;
+
 const productFields = {
-  spoolId: z.uuid('Selecione uma bobina.'),
   printerId: z.uuid('Selecione uma impressora.'),
-  filamentGrams: grams('O peso consumido').pipe(
-    z.number().gt(0, 'O peso consumido tem de ser maior que zero.').max(100_000, 'Peso demasiado elevado.'),
-  ),
+  /**
+   * Filamentos que o produto usa (um por cor), com as gramas de cada um. A bobina não se escolhe
+   * aqui: o custo do material é estimado com o filamento por omissão e o real fica na encomenda.
+   */
+  filaments: z
+    .array(z.object({ grams: filamentGrams('O peso do filamento') }), { error: 'Indique os filamentos.' })
+    .min(1, 'Adicione pelo menos um filamento.')
+    .max(MAX_FILAMENTS, `Máximo de ${MAX_FILAMENTS} filamentos.`),
   printHours: z.number().int('As horas têm de ser um número inteiro.').min(0, 'As horas não podem ser negativas.').max(10_000),
   printMinutes: z.number().int('Os minutos têm de ser um número inteiro.').min(0, 'Minutos entre 0 e 59.').max(59, 'Minutos entre 0 e 59.'),
   additionalCostCents: money('O custo adicional').default(0),
@@ -239,20 +251,10 @@ export const productInputSchema = z.object({
 export type ProductInput = z.input<typeof productInputSchema>;
 
 export const productUpdateSchema = productInputSchema.extend({
-  /** Recalcular explicitamente com os parâmetros atuais (impressora, bobina, venda). */
+  /** Recalcular explicitamente com os parâmetros atuais (impressora, filamento por omissão, venda). */
   recalculate: z.boolean().default(false),
 });
 export type ProductUpdateInput = z.input<typeof productUpdateSchema>;
-
-export const productPreviewSchema = z.object({
-  ...productFields,
-  // Na pré-visualização aceita-se 0 g (formulário ainda incompleto).
-  filamentGrams: grams('O peso consumido').pipe(z.number().min(0, 'O peso não pode ser negativo.').max(100_000)),
-  /** Quando presente, usa os snapshots deste produto (pré-visualização de edição). */
-  productId: z.uuid().nullish(),
-  recalculate: z.boolean().default(false),
-});
-export type ProductPreviewInput = z.input<typeof productPreviewSchema>;
 
 export const printStatusInputSchema = z.object({
   status: z.enum(PRINT_STATUSES, { error: 'Estado inválido. Valores permitidos: pending, successful, failed.' }),
@@ -261,7 +263,6 @@ export const printStatusInputSchema = z.object({
 export const productListQuerySchema = z.object({
   search: z.string().trim().max(200).optional(),
   status: z.enum(PRINT_STATUSES).optional(),
-  spoolId: z.uuid().optional(),
   printerId: z.uuid().optional(),
   from: z.iso.date().optional(),
   to: z.iso.date().optional(),
@@ -289,6 +290,20 @@ export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
   sold: 'Vendida',
 };
 
+/** order = encomenda de um cliente; stock = produtos impressos para ter em stock. */
+export const ORDER_KINDS = ['order', 'stock'] as const;
+export type OrderKind = (typeof ORDER_KINDS)[number];
+
+/** Um stock só passa por «em impressão» e «em stock» (ready). */
+export const STOCK_STATUSES = ['printing', 'ready'] as const satisfies readonly OrderStatus[];
+export const STOCK_STATUS_LABELS: Record<(typeof STOCK_STATUSES)[number], string> = {
+  printing: 'Em impressão',
+  ready: 'Em stock',
+};
+/** Nome do estado conforme seja encomenda ou stock. */
+export const statusLabel = (status: OrderStatus, kind: OrderKind = 'order'): string =>
+  kind === 'stock' && (status === 'printing' || status === 'ready') ? STOCK_STATUS_LABELS[status] : ORDER_STATUS_LABELS[status];
+
 export const CONTACT_SOURCES = ['instagram', 'kiosk', 'in_person', 'other'] as const;
 export type ContactSource = (typeof CONTACT_SOURCES)[number];
 
@@ -302,6 +317,11 @@ export const CONTACT_SOURCE_LABELS: Record<ContactSource, string> = {
 export const orderItemInputSchema = z.object({
   /** Linha já existente (edição): mantém o estado «impresso». */
   id: z.uuid().nullish(),
+  /**
+   * Produto em stock de onde saem as unidades (só em encomendas). Não leva bobinas: o produto já
+   * está impresso e o custo é o do stock.
+   */
+  stockItemId: z.uuid().nullish(),
   productId: z.uuid('Selecione um produto.'),
   quantity: z.number().int('Quantidade inteira.').min(1, 'A quantidade mínima é 1.').max(10_000, 'Quantidade demasiado elevada.').default(1),
   /** Preço unitário praticado (por omissão o preço do produto; editável para descontos). */
@@ -310,16 +330,47 @@ export const orderItemInputSchema = z.object({
   lineTotalCents: money('O valor final').nullish(),
   /** Extras do produto que esta encomenda não leva (ids dos custos): são descontados no custo da linha. */
   excludedExtras: z.array(z.uuid()).max(50).default([]),
+  /**
+   * Bobinas de cada filamento do produto (pela mesma ordem). Para cada filamento, as gramas das
+   * bobinas somam as gramas do produto × quantidade; se uma bobina não chegar, junta-se outra.
+   * Só pode faltar nas linhas antigas (anteriores às bobinas na encomenda), que ficam como estão.
+   */
+  filaments: z
+    .array(
+      z.object({
+        spools: z
+          .array(z.object({ spoolId: z.uuid('Escolha a bobina.'), grams: filamentGrams('As gramas da bobina') }))
+          .min(1, 'Escolha a bobina.')
+          .max(10, 'Máximo de 10 bobinas por filamento.')
+          .refine((v) => new Set(v.map((s) => s.spoolId)).size === v.length, 'A mesma bobina foi escolhida duas vezes.'),
+      }),
+    )
+    .max(MAX_FILAMENTS)
+    .nullish(),
 });
 export type OrderItemInput = z.input<typeof orderItemInputSchema>;
 
-export const orderInputSchema = z.object({
-  customerName: trimmed('O nome do cliente', 160),
-  contactSource: z.enum(CONTACT_SOURCES, { error: 'Indique a fonte de contacto.' }),
-  orderDate: z.iso.date('Data inválida.'),
-  notes: optionalText(2000),
-  items: z.array(orderItemInputSchema).min(1, 'Adicione pelo menos um produto.').max(200, 'Demasiados produtos.'),
-});
+export const orderInputSchema = z
+  .object({
+    kind: z.enum(ORDER_KINDS).default('order'),
+    /** Obrigatório nas encomendas; num stock é opcional (descrição). */
+    customerName: z.string().trim().max(160, 'Máximo 160 caracteres.').default(''),
+    /** Obrigatório nas encomendas; ignorado num stock. */
+    contactSource: z.enum(CONTACT_SOURCES, { error: 'Indique a fonte de contacto.' }).nullish(),
+    orderDate: z.iso.date('Data inválida.'),
+    notes: optionalText(2000),
+    items: z.array(orderItemInputSchema).min(1, 'Adicione pelo menos um produto.').max(200, 'Demasiados produtos.'),
+  })
+  .superRefine((v, ctx) => {
+    if (v.kind === 'stock') {
+      v.items.forEach((it, i) => {
+        if (it.stockItemId) ctx.addIssue({ code: 'custom', path: ['items', i, 'stockItemId'], message: 'Um stock não pode usar produtos de outro stock.' });
+      });
+      return;
+    }
+    if (!v.customerName) ctx.addIssue({ code: 'custom', path: ['customerName'], message: 'O nome do cliente é obrigatório.' });
+    if (!v.contactSource) ctx.addIssue({ code: 'custom', path: ['contactSource'], message: 'Indique a fonte de contacto.' });
+  });
 export type OrderInput = z.input<typeof orderInputSchema>;
 
 export const orderItemPrintedSchema = z.object({ printed: z.boolean({ error: 'Indique true ou false.' }) });
@@ -329,6 +380,8 @@ export const orderStatusInputSchema = z.object({
 });
 
 export const orderListQuerySchema = z.object({
+  /** Encomendas (por omissão) ou stocks. */
+  kind: z.enum(ORDER_KINDS).default('order'),
   search: z.string().trim().max(200).optional(),
   status: z.enum(ORDER_STATUSES).optional(),
   /** Por omissão a lista de encomendas exclui as vendidas (essas aparecem em Vendas). */
@@ -354,6 +407,25 @@ export const salesQuerySchema = z.object({
   pageSize: z.coerce.number().int().min(1).max(200).default(25),
 });
 export type SalesQuery = z.input<typeof salesQuerySchema>;
+
+/** Produtos em stock (por vender) para escolher numa encomenda. */
+export const stockAvailableQuerySchema = z.object({
+  search: z.string().trim().max(200).optional(),
+  limit: z.coerce.number().int().min(1).max(200).default(20),
+});
+export type StockAvailableQuery = z.input<typeof stockAvailableQuerySchema>;
+
+/**
+ * Ajustar a quantidade de um produto em stock: +N imprime mais (bobinas das mesmas cores, gastas
+ * já); −N retira (ex.: partiu-se). As encomendas tiram e devolvem sozinhas.
+ */
+export const stockAdjustSchema = z
+  .object({
+    delta: z.number({ error: 'Indique a quantidade.' }).int('Quantidade inteira.').min(-10_000).max(10_000).refine((v) => v !== 0, 'A quantidade não pode ser 0.'),
+    filaments: orderItemInputSchema.shape.filaments,
+  })
+  .refine((v) => v.delta < 0 || (v.filaments?.length ?? 0) > 0, { path: ['filaments'], message: 'Escolha as bobinas de cada filamento.' });
+export type StockAdjustInput = z.input<typeof stockAdjustSchema>;
 export type SalesParams = z.output<typeof salesQuerySchema>;
 
 // ---------------------------------------------------------------------------

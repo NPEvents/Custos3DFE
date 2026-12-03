@@ -34,13 +34,12 @@ import { PRINT_STATUS_LABELS, PRINT_STATUSES, type ProductDto, type ProductListQ
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { SelectAllCheckbox, SelectCheckbox, useSelection } from '../../components/bulk';
-import { ColorDot } from '../../components/color';
 import { DateField } from '../../components/DateField';
 import { ProductImage } from '../../components/ProductImage';
 import { PrintStatusMenu } from '../../components/status';
 import { EmptyState, ErrorState, LoadingState, PageHeader } from '../../components/ui';
-import { useFilaments, usePrinters, useProducts } from '../../hooks/queries';
-import { formatCents, formatDate, formatDuration, formatGrams } from '../../lib/format';
+import { usePrinters, useProducts } from '../../hooks/queries';
+import { formatCents, formatDate, formatDuration, formatGrams, formatFilamentCount } from '../../lib/format';
 import { errorMessage } from '../../services/api';
 import { ProductsBulkBar } from './ProductsBulkBar';
 import { useDeleteProduct } from './useDeleteProduct';
@@ -49,7 +48,7 @@ type SortKey = NonNullable<ProductListQuery['sortBy']>;
 
 const columns: Array<{ key: string; label: string; sort?: SortKey; align?: 'right' }> = [
   { key: 'name', label: 'Produto', sort: 'name' },
-  { key: 'spool', label: 'Filamento' },
+  { key: 'filaments', label: 'Filamentos', align: 'right' },
   { key: 'grams', label: 'Material', sort: 'filamentGrams', align: 'right' },
   { key: 'time', label: 'Tempo', sort: 'duration', align: 'right' },
   { key: 'total', label: 'Custo total', sort: 'totalCost', align: 'right' },
@@ -112,13 +111,11 @@ export function ProductsPage() {
   const navigate = useNavigate();
   const isMobile = useMediaQuery(useTheme().breakpoints.down('md'));
   const printers = usePrinters();
-  const filaments = useFilaments();
 
   const query: ProductListQuery = useMemo(
     () => ({
       search: params.get('q') || undefined,
       status: (params.get('estado') as ProductListQuery['status']) || undefined,
-      spoolId: params.get('bobina') || undefined,
       printerId: params.get('impressora') || undefined,
       from: params.get('de') || undefined,
       to: params.get('ate') || undefined,
@@ -150,14 +147,14 @@ export function ProductsPage() {
   const { data, isLoading, isFetching, error, refetch } = useProducts(query);
   const { confirmDelete, dialog } = useDeleteProduct();
   const selection = useSelection((data?.items ?? []).map((p) => p.id));
-  const hasFilters = !!(query.search || query.status || query.spoolId || query.printerId || query.from || query.to);
+  const hasFilters = !!(query.search || query.status || query.printerId || query.from || query.to);
 
   const sortBy = (key: SortKey) => {
     const dir = query.sortBy === key && query.sortDir === 'asc' ? 'desc' : 'asc';
     setParam({ ordem: key, dir }, false);
   };
 
-  const askDelete = (p: ProductDto) => confirmDelete({ id: p.id, name: p.name, filamentGrams: p.filamentGrams, spoolName: p.spool.name });
+  const askDelete = (p: ProductDto) => confirmDelete({ id: p.id, name: p.name });
 
   const filterLabel = (label: string) => (
     <Typography component="span" variant="caption" sx={{ display: 'block', mb: 0.75, fontWeight: 500, color: 'text.secondary' }}>
@@ -206,17 +203,6 @@ export function ProductsPage() {
               {PRINT_STATUSES.map((s) => (
                 <MenuItem key={s} value={s}>
                   {PRINT_STATUS_LABELS[s]}
-                </MenuItem>
-              ))}
-            </TextField>
-          </Box>
-          <Box>
-            {filterLabel('Bobina')}
-            <TextField select size="small" fullWidth value={query.spoolId ?? ''} onChange={(e) => setParam({ bobina: e.target.value || undefined })} slotProps={{ select: { displayEmpty: true }, htmlInput: { 'aria-label': 'Filtrar por bobina' } }}>
-              <MenuItem value="">Todas</MenuItem>
-              {(filaments.data ?? []).map((f) => (
-                <MenuItem key={f.id} value={f.id}>
-                  {f.name}
                 </MenuItem>
               ))}
             </TextField>
@@ -294,7 +280,7 @@ export function ProductsPage() {
                           {p.name}
                         </Typography>
                         <Typography variant="caption" component="div" noWrap>
-                          {p.spool.name} · {formatGrams(p.filamentGrams)} · {formatDuration(p.printHours * 60 + p.printMinutes)}
+                          {formatFilamentCount(p.filaments.length)} · {formatGrams(p.filamentGrams)} · {formatDuration(p.printHours * 60 + p.printMinutes)}
                         </Typography>
                       </Box>
                       <RowActions p={p} onDelete={() => askDelete(p)} />
@@ -364,16 +350,8 @@ export function ProductsPage() {
                             </Link>
                           </Stack>
                         </TableCell>
-                        <TableCell sx={{ maxWidth: { xs: 105, xl: 150 } }}>
-                          <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', minWidth: 0 }}>
-                            <ColorDot hex={p.spool.colorHex} size={12} />
-                            <Typography variant="body2" noWrap>
-                              {p.spool.name}
-                            </Typography>
-                          </Stack>
-                          <Typography variant="caption" noWrap component="div">
-                            {[p.spool.materialType, p.spool.color].filter(Boolean).join(' · ') || '—'}
-                          </Typography>
+                        <TableCell align="right" className="tabular" sx={{ whiteSpace: 'nowrap' }}>
+                          {p.filaments.length}
                         </TableCell>
                         <TableCell align="right" className="tabular" sx={{ whiteSpace: 'nowrap' }}>
                           {formatGrams(p.filamentGrams)}

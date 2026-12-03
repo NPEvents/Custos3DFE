@@ -1,7 +1,8 @@
 // ⚠️ Ficheiro gerado por `npm run sync-contract` a partir de backend/src/contract. Não editar aqui.
 /** Tipos das respostas da API (JSON). */
 import type { OrderItemExtra, ProductExtra } from './extras.js';
-import type { ContactSource, MovementType, OrderStatus, PrintStatus, StockStatus } from './schemas.js';
+import type { OrderItemFilament, ProductFilament, StockColor } from './materials.js';
+import type { ContactSource, MovementType, OrderKind, OrderStatus, PrintStatus, StockStatus } from './schemas.js';
 
 export interface ApiErrorBody {
   error: {
@@ -54,6 +55,8 @@ export interface FilamentDto {
   currentStockGrams: number;
   stockStatus: StockStatus;
   isActive: boolean;
+  /** Ainda por usar (só tem o stock inicial): pode ser eliminada. As usadas ficam para o histórico. */
+  unused: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -63,6 +66,9 @@ export interface StockMovementDto {
   spoolId: string;
   productId: string | null;
   productName: string | null;
+  /** Encomenda que gastou (ou devolveu) o filamento. */
+  orderId: string | null;
+  orderNumber: number | null;
   movementType: MovementType;
   /** Positivo = entrada, negativo = saída */
   quantityGrams: number;
@@ -70,6 +76,8 @@ export interface StockMovementDto {
   balanceAfterGrams: number;
   createdAt: string;
 }
+
+export type CostStatus = 'active' | 'exhausted' | 'liquidated';
 
 export interface CostDto {
   id: string;
@@ -79,6 +87,16 @@ export interface CostDto {
   totalCents: number;
   /** Preço por unidade em cêntimos, com casas decimais. */
   unitCostCents: number;
+  /** Unidades gastas nas encomendas (quantidade da linha × quantidade do extra). Liquidado = tudo. */
+  usedQuantity: number;
+  /** Unidades que ainda se podem usar (nunca negativo). */
+  remainingQuantity: number;
+  /** Valor já gasto: liquidado = valor final; senão unidades usadas × preço por unidade. */
+  usedCents: number;
+  /** Marcado à mão como totalmente usado. */
+  liquidatedAt: string | null;
+  /** active: ainda há unidades · exhausted: gastas nas encomendas · liquidated: marcado à mão. */
+  status: CostStatus;
   createdAt: string;
   updatedAt: string;
 }
@@ -120,8 +138,10 @@ export interface ProductCalculationDto {
 export interface ProductDto extends ProductCalculationDto {
   id: string;
   name: string;
-  spool: { id: string; name: string; materialType: string | null; color: string | null; colorHex: string | null; brand: string | null };
   printer: { id: string; name: string };
+  /** Filamentos usados (um por cor) e as gramas de cada um. */
+  filaments: ProductFilament[];
+  /** Soma das gramas dos filamentos. */
   filamentGrams: number;
   printHours: number;
   printMinutes: number;
@@ -149,6 +169,7 @@ export interface ProductListDto {
   pageSize: number;
 }
 
+/** Pré-visualização calculada no frontend (mesmas fórmulas do contrato). */
 export interface ProductPreviewDto extends ProductCalculationDto {
   /** Parâmetros que seriam usados ao gravar. */
   parameters: {
@@ -160,7 +181,6 @@ export interface ProductPreviewDto extends ProductCalculationDto {
     laborHourlyRateCents: number;
     source: 'current' | 'snapshot' | 'mixed';
   };
-  stock: { availableGrams: number; sufficient: boolean };
 }
 
 export interface CalculationHistoryDto {
@@ -173,7 +193,8 @@ export interface CalculationHistoryDto {
 export interface DashboardSummaryDto {
   productCount: number;
   totalCostCents: number;
-  totalSalesCents: number;
+  /** Valor das encomendas: vendidas, ainda em processamento (por vender) e a soma dos dois. */
+  sales: { soldCents: number; processingCents: number; totalCents: number };
   /** Custo total = custos + impressoras + filamentos + produção. */
   overallCost: { costsCents: number; printersCents: number; filamentsCents: number; productionCents: number; totalCents: number };
   statusCounts: Record<PrintStatus, number>;
@@ -201,6 +222,14 @@ export interface OrderItemDto {
   lineTotalCents: number;
   /** Extras do produto nesta encomenda (os não incluídos já estão descontados em unitCostCents). */
   extras: OrderItemExtra[];
+  /** Bobinas usadas em cada filamento. null = linha antiga (o consumo ficou registado no produto). */
+  filaments: OrderItemFilament[] | null;
+  /** Custo unitário do produto sem o material (com todos os extras); null nas linhas antigas. */
+  baseUnitCostCents: number | null;
+  /** Encomendas: produto em stock de onde saiu (null = impresso para esta encomenda). */
+  stockItemId: string | null;
+  /** Cores do produto em stock de onde saiu. */
+  stockColors: StockColor[] | null;
   printed: boolean;
   printedAt: string | null;
 }
@@ -208,8 +237,10 @@ export interface OrderItemDto {
 export interface OrderDto {
   id: string;
   number: number;
+  kind: OrderKind;
   customerName: string;
-  contactSource: ContactSource;
+  /** null nos stocks. */
+  contactSource: ContactSource | null;
   orderDate: string;
   status: OrderStatus;
   notes: string | null;
@@ -251,6 +282,25 @@ export interface SalesListDto {
   pageSize: number;
 }
 
+/** Produto em stock (uma entrada por produto + cores). */
+export interface StockItemDto {
+  id: string;
+  productId: string;
+  productName: string;
+  imageUrl: string | null;
+  /** Cor de cada filamento (a da bobina usada). */
+  colors: StockColor[];
+  quantity: number;
+  /** Custo médio por unidade. */
+  unitCostCents: number;
+  /** Preço do produto (null se o produto foi eliminado). */
+  priceCents: number | null;
+  /** Filamentos do produto (gramas por unidade), para escolher bobinas ao adicionar mais. null = produto eliminado. */
+  filaments: ProductFilament[] | null;
+  extras: OrderItemExtra[];
+  updatedAt: string;
+}
+
 /** Produto como opção de catálogo (pesquisa para encomendas). */
 export interface CatalogProductDto {
   id: string;
@@ -258,10 +308,12 @@ export interface CatalogProductDto {
   imageUrl: string | null;
   /** Preço por omissão: venda praticada ou, se não houver, preço sugerido com IVA. */
   priceCents: number;
+  /** Custo estimado (com o filamento por omissão). */
   costCents: number;
+  /** Parte do custo que é material estimado (substituída pelo das bobinas na encomenda). */
+  materialCostCents: number;
   extras: ProductExtra[];
-  spoolName: string;
-  spoolColorHex: string | null;
+  filaments: ProductFilament[];
 }
 
 /** Resultado de uma operação em massa: os registos não elegíveis são ignorados, com o motivo. */

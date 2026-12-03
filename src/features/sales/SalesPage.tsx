@@ -5,7 +5,6 @@ import MoreHorizRounded from '@mui/icons-material/MoreHorizRounded';
 import PaidOutlined from '@mui/icons-material/PaidOutlined';
 import SearchRounded from '@mui/icons-material/SearchRounded';
 import TrendingUpRounded from '@mui/icons-material/TrendingUpRounded';
-import UndoRounded from '@mui/icons-material/UndoRounded';
 import VisibilityOutlined from '@mui/icons-material/VisibilityOutlined';
 import {
   Box,
@@ -43,7 +42,7 @@ import { useSales } from '../../hooks/queries';
 import { formatCents, formatDate, formatOrderNumber, todayYmd } from '../../lib/format';
 import { errorMessage } from '../../services/api';
 import { tokens } from '../../theme/theme';
-import { useOrderActions } from '../orders/useOrderActions';
+import { statusMenuItems, useOrderActions } from '../orders/useOrderActions';
 
 type SortKey = NonNullable<SalesQuery['sortBy']>;
 
@@ -94,15 +93,10 @@ function RowActions({ o, ask }: { o: OrderDto; ask: ReturnType<typeof useOrderAc
           <VisibilityOutlined fontSize="small" /> Consultar
         </MenuItem>
         <Divider />
-        <MenuItem
-          onClick={() => {
-            setAnchor(null);
-            ask('unsell', o);
-          }}
-          sx={{ color: 'error.main' }}
-        >
-          <UndoRounded fontSize="small" /> Anular venda
-        </MenuItem>
+        {statusMenuItems(o, (s) => {
+          setAnchor(null);
+          ask(s, o);
+        })}
       </Menu>
     </>
   );

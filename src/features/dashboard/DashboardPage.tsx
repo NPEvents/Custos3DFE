@@ -8,13 +8,15 @@ import ScheduleRounded from '@mui/icons-material/ScheduleRounded';
 import ViewInArOutlined from '@mui/icons-material/ViewInArOutlined';
 import WarningAmberRounded from '@mui/icons-material/WarningAmberRounded';
 import { Alert, Box, Button, ButtonBase, Card, Divider, Stack, Typography } from '@mui/material';
+import type { ReactElement } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import type { DashboardSummaryDto } from '../../contract';
 import { ColorDot } from '../../components/color';
 import { ProductImage } from '../../components/ProductImage';
 import { PrintStatusChip, StatTile, StockBar } from '../../components/status';
 import { EmptyState, ErrorState, LoadingState, PageHeader } from '../../components/ui';
 import { useDashboard } from '../../hooks/queries';
-import { formatCents, formatDate, formatGrams } from '../../lib/format';
+import { formatCents, formatDate, formatFilamentCount, formatGrams } from '../../lib/format';
 import { errorMessage } from '../../services/api';
 import { tokens } from '../../theme/theme';
 
@@ -50,7 +52,7 @@ export function DashboardPage() {
                 hint: `Custos ${formatCents(data.overallCost.costsCents)} · Máquinas ${formatCents(data.overallCost.printersCents)} · Filamentos ${formatCents(data.overallCost.filamentsCents)} · Produção ${formatCents(data.overallCost.productionCents)}`,
                 icon: <AccountBalanceWalletOutlined fontSize="small" />,
               },
-              { label: 'Total de vendas', value: formatCents(data.totalSalesCents), hint: 'Preços de venda praticados', icon: <EuroRounded fontSize="small" /> },
+              { label: 'Total de vendas', sales: data.sales, icon: <EuroRounded fontSize="small" /> },
               {
                 label: 'Bem-sucedidas',
                 value: String(data.statusCounts.successful),
@@ -63,14 +65,14 @@ export function DashboardPage() {
             ].map((t, i) => (
               // 1.ª linha: 4 indicadores de produção e valores; 2.ª linha: 3 estados de impressão
               <Card key={t.label} sx={{ p: 2.5, minWidth: 0, gridColumn: { xs: i === 6 ? 'span 2' : 'auto', md: i < 4 ? 'span 3' : 'span 4' } }}>
-                <StatTile {...t} />
+                {'sales' in t && t.sales ? <SalesTile label={t.label} icon={t.icon} sales={t.sales} /> : <StatTile {...(t as Parameters<typeof StatTile>[0])} />}
               </Card>
             ))}
           </Box>
 
           {data.stockAlerts.length > 0 && (
             <Alert severity="warning" icon={<WarningAmberRounded />} sx={{ borderRadius: 3, border: `1px solid ${tokens.warningBorder}`, bgcolor: tokens.warningSoft }}>
-              {data.stockAlerts.length === 1 ? '1 bobina' : `${data.stockAlerts.length} bobinas`} com stock baixo ou esgotado:{' '}
+              {data.stockAlerts.length === 1 ? '1 bobina' : `${data.stockAlerts.length} bobinas`} com stock baixo:{' '}
               {data.stockAlerts.map((s) => `${s.name} (${formatGrams(s.currentStockGrams)})`).join(', ')}.{' '}
               <Link to="/parametros/filamentos" style={{ color: 'inherit', fontWeight: 600 }}>
                 Gerir stock
@@ -119,7 +121,7 @@ export function DashboardPage() {
                           {p.name}
                         </Typography>
                         <Typography variant="caption" noWrap component="div">
-                          {p.spool.name} · {formatGrams(p.filamentGrams)} · {formatDate(p.createdAt)}
+                          {formatFilamentCount(p.filaments.length)} · {formatGrams(p.filamentGrams)} · {formatDate(p.createdAt)}
                         </Typography>
                       </Box>
                       </Stack>
@@ -186,5 +188,44 @@ export function DashboardPage() {
         </Stack>
       )}
     </>
+  );
+}
+
+/** Vendas: o que já foi vendido, o que está em encomendas por vender e a soma dos dois. */
+function SalesTile({ label, icon, sales }: { label: string; icon: ReactElement; sales: DashboardSummaryDto['sales'] }) {
+  const row = (name: string, cents: number, color?: string) => (
+    <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'baseline', gap: 1 }}>
+      <Typography variant="body2" sx={{ color: 'text.secondary' }}>
+        {name}
+      </Typography>
+      <Typography className="tabular" sx={{ fontWeight: 600, fontSize: '0.95rem', color: color ?? 'text.primary' }}>
+        {formatCents(cents)}
+      </Typography>
+    </Stack>
+  );
+  return (
+    <Stack sx={{ height: '100%' }}>
+      <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'flex-start', gap: 1 }}>
+        <Typography variant="body2" sx={{ color: 'text.secondary', fontWeight: 500, fontSize: '0.9rem' }}>
+          {label}
+        </Typography>
+        <Box sx={{ width: 32, height: 32, borderRadius: 2, bgcolor: tokens.surfaceMuted, display: 'grid', placeItems: 'center', color: 'text.secondary', flexShrink: 0 }}>
+          {icon}
+        </Box>
+      </Stack>
+      <Stack spacing={0.5} sx={{ mt: 1 }}>
+        {row('Vendido', sales.soldCents, tokens.success)}
+        {row('Em processamento', sales.processingCents, tokens.warning)}
+      </Stack>
+      <Divider sx={{ my: 1 }} />
+      <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'baseline', gap: 1 }}>
+        <Typography variant="body2" sx={{ fontWeight: 600 }}>
+          Total
+        </Typography>
+        <Typography className="tabular" sx={{ fontSize: '1.35rem', fontWeight: 600, letterSpacing: '-0.02em' }}>
+          {formatCents(sales.totalCents)}
+        </Typography>
+      </Stack>
+    </Stack>
   );
 }

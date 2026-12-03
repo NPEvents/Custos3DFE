@@ -7,14 +7,13 @@ import { Box, Button, Card, Divider, IconButton, Stack, Tooltip, Typography } fr
 import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ColorDot } from '../../components/color';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { ProductImage } from '../../components/ProductImage';
 import { PrintStatusMenu } from '../../components/status';
 import { useToast } from '../../components/toast';
 import { ErrorState, KeyValueRow, LoadingState, PageHeader, SectionCard } from '../../components/ui';
-import { useCalcHistory, useFilaments, useInvalidateAll, useProduct } from '../../hooks/queries';
-import { formatCents, formatDateTime, formatDuration, formatFactor, formatGrams, formatNumber, formatPercent, formatPerHour } from '../../lib/format';
+import { useCalcHistory, useInvalidateAll, useProduct } from '../../hooks/queries';
+import { formatCents, formatDateTime, formatDuration, formatFactor, formatFilamentCount, formatGrams, formatNumber, formatPercent, formatPerHour } from '../../lib/format';
 import { api, apiUrl, errorMessage } from '../../services/api';
 import { useDeleteProduct } from './useDeleteProduct';
 
@@ -24,7 +23,6 @@ export function ProductDetailPage() {
   const toast = useToast();
   const invalidate = useInvalidateAll();
   const { data: p, isLoading, error, refetch } = useProduct(id);
-  const filaments = useFilaments();
   const history = useCalcHistory(id);
   const [confirmRecalc, setConfirmRecalc] = useState(false);
   const { confirmDelete, dialog } = useDeleteProduct(() => navigate('/produtos', { replace: true }));
@@ -42,7 +40,6 @@ export function ProductDetailPage() {
   if (isLoading) return <LoadingState />;
   if (error || !p) return <ErrorState message={error ? errorMessage(error) : 'Produto não encontrado.'} onRetry={() => refetch()} />;
 
-  const spool = filaments.data?.find((s) => s.id === p.spool.id);
   const duration = p.printHours * 60 + p.printMinutes;
   const s = p.snapshot;
 
@@ -63,7 +60,7 @@ export function ProductDetailPage() {
               variant="outlined"
               startIcon={<DeleteOutlineRounded />}
               sx={{ color: 'error.main' }}
-              onClick={() => confirmDelete({ id: p.id, name: p.name, filamentGrams: p.filamentGrams, spoolName: p.spool.name })}
+              onClick={() => confirmDelete({ id: p.id, name: p.name })}
             >
               Eliminar
             </Button>
@@ -77,20 +74,10 @@ export function ProductDetailPage() {
             <Box sx={{ containerType: 'inline-size' }}>
             <Box sx={{ display: 'grid', columnGap: 5, gridTemplateColumns: { xs: 'minmax(0, 1fr)', '@500': 'repeat(2, minmax(0, 1fr))' } }}>
               <Box>
-                <KeyValueRow
-                  label="Bobina"
-                  textValue
-                  value={
-                    <Stack direction="row" spacing={1} component="span" sx={{ alignItems: 'center', justifyContent: 'flex-end' }}>
-                      <ColorDot hex={p.spool.colorHex} title={p.spool.color ?? undefined} />
-                      <Box component="span" sx={{ minWidth: 0 }}>
-                        {p.spool.name}
-                      </Box>
-                    </Stack>
-                  }
-                />
-                <KeyValueRow textValue label="Material" value={[p.spool.materialType, p.spool.color].filter(Boolean).join(' · ') || '—'} />
-                <KeyValueRow label="Gramas consumidas" value={formatGrams(p.filamentGrams)} />
+                {p.filaments.map((f, i) => (
+                  <KeyValueRow key={i} label={`Filamento ${i + 1}`} value={formatGrams(f.grams)} />
+                ))}
+                {p.filaments.length > 1 && <KeyValueRow label="Total de filamento" value={formatGrams(p.filamentGrams)} />}
                 <KeyValueRow textValue label="Impressora" value={p.printer.name} last />
               </Box>
               <Box>
@@ -180,13 +167,9 @@ export function ProductDetailPage() {
             </Typography>
           </SectionCard>
 
-          <SectionCard title="Stock atual da bobina">
-            <KeyValueRow label={p.spool.name} value={spool ? formatGrams(spool.currentStockGrams) : '—'} strong last />
-            {spool && (
-              <Typography variant="caption" component="p" sx={{ mt: 1.5 }}>
-                Peso inicial: {formatGrams(spool.initialWeightGrams)} · Limite de aviso: {formatGrams(spool.lowStockThresholdGrams)}
-              </Typography>
-            )}
+          <SectionCard title="Filamento" subtitle="Estimativa: o custo real depende das bobinas escolhidas em cada encomenda.">
+            <KeyValueRow label="Filamento default" value={`${formatCents(s.filamentPricePerKgCents)}/kg × ${formatFactor(s.efficiencyFactor)}`} />
+            <KeyValueRow label={formatFilamentCount(p.filaments.length)} value={formatGrams(p.filamentGrams)} strong last />
           </SectionCard>
 
           {history.data && history.data.length > 0 && (
@@ -212,7 +195,7 @@ export function ProductDetailPage() {
         onClose={() => setConfirmRecalc(false)}
         onConfirm={() => recalc.mutate()}
       >
-        Os custos e o preço sugerido passarão a usar os valores atuais da bobina, da impressora e da configuração de venda (IVA, margem e mão de obra). Os valores
+        Os custos e o preço sugerido passarão a usar os valores atuais da impressora, do filamento default e da configuração de venda (IVA, margem e mão de obra). Os valores
         atuais deste produto ficam guardados no histórico de cálculo. O stock não é alterado.
       </ConfirmDialog>
       {dialog}

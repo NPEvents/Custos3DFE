@@ -2,34 +2,40 @@ import { Box, Checkbox, CircularProgress, Divider, Stack, Tooltip, Typography } 
 import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
+import { ColorDot } from '../../components/color';
 import { ProductImage } from '../../components/ProductImage';
 import { useToast } from '../../components/toast';
-import { formatOrderNumber, formatCents, formatDateTime } from '../../lib/format';
+import { formatOrderNumber, formatCents, formatDateTime, formatGrams } from '../../lib/format';
+import Inventory2Outlined from '@mui/icons-material/Inventory2Outlined';
 import type { OrderDto, OrderItemDto } from '../../contract';
 import { useApplyOrder } from '../../hooks/queries';
 import { api, errorMessage } from '../../services/api';
 import { tokens } from '../../theme/theme';
+import { StockColors } from '../stock/StockColors';
 
 /**
  * Produtos da encomenda com um check rápido «impresso».
  *  1. Clicar no check abre sempre um modal de confirmação.
- *  2. Quando o último produto fica impresso, abre outro modal: «encomenda finalizada e pronta
- *     para venda — confirmas?». Se confirmar, a encomenda passa a «Pronta para venda».
+ *  2. Quando o último produto fica impresso, a encomenda passa logo a «Pronta para venda» (backend).
  */
 export function OrderItemsChecklist({ order, dense }: { order: OrderDto; dense?: boolean }) {
   const toast = useToast();
   const apply = useApplyOrder();
   const [pending, setPending] = useState<{ item: OrderItemDto; printed: boolean } | null>(null);
-  const [finishFor, setFinishFor] = useState<OrderDto | null>(null);
   const locked = order.status === 'sold';
+  const isStock = order.kind === 'stock';
 
   const toggle = useMutation({
     mutationFn: ({ item, printed }: { item: OrderItemDto; printed: boolean }) => api.orders.setItemPrinted(order.id, item.id, printed),
     onSuccess: async (updated, { printed }) => {
       setPending(null);
       await apply(updated, order.status);
-      if (printed && updated.itemCount > 0 && updated.printedCount === updated.itemCount && updated.status !== 'ready') {
-        setFinishFor(updated);
+      if (updated.status === 'ready' && order.status !== 'ready') {
+        toast.success(
+          isStock
+            ? `Todos os produtos impressos 🎉 O stock ${formatOrderNumber(updated.number)} está em stock.`
+            : `Todos os produtos impressos 🎉 A encomenda ${formatOrderNumber(updated.number)} está pronta para venda.`,
+        );
       } else {
         toast.success(printed ? 'Produto marcado como impresso.' : 'Produto marcado como por imprimir.');
       }
@@ -37,15 +43,8 @@ export function OrderItemsChecklist({ order, dense }: { order: OrderDto; dense?:
     onError: (e) => toast.error(errorMessage(e)),
   });
 
-  const finish = useMutation({
-    mutationFn: (id: string) => api.orders.setStatus(id, 'ready'),
-    onSuccess: async (updated) => {
-      setFinishFor(null);
-      toast.success('Encomenda pronta para venda.');
-      await apply(updated, order.status);
-    },
-    onError: (e) => toast.error(errorMessage(e)),
-  });
+  // É a última linha por imprimir? Então confirmar também deixa a encomenda pronta para venda
+  const completesOrder = (item: OrderItemDto) => order.items.every((i) => i.id === item.id || i.printed);
 
   return (
     <>
@@ -55,7 +54,17 @@ export function OrderItemsChecklist({ order, dense }: { order: OrderDto; dense?:
           const discount = item.catalogPriceCents !== null && item.unitPriceCents !== item.catalogPriceCents;
           return (
             <Stack key={item.id} direction="row" spacing={1.5} sx={{ alignItems: 'center', py: dense ? 0.75 : 1.25 }}>
-              <Tooltip title={locked ? 'Encomenda vendida' : item.printed ? 'Marcar como por imprimir' : 'Marcar como impresso'}>
+              <Tooltip
+                title={
+                  locked
+                    ? 'Encomenda vendida'
+                    : isStock && item.printed
+                      ? 'Já está em «Produtos em stock» (ajuste lá a quantidade)'
+                      : item.printed
+                        ? 'Marcar como por imprimir'
+                        : 'Marcar como impresso'
+                }
+              >
                 <span>
                   {busy ? (
                     <Box sx={{ width: 42, display: 'grid', placeItems: 'center' }}>
@@ -64,7 +73,7 @@ export function OrderItemsChecklist({ order, dense }: { order: OrderDto; dense?:
                   ) : (
                     <Checkbox
                       checked={item.printed}
-                      disabled={locked}
+                      disabled={locked || (isStock && item.printed)}
                       onChange={() => setPending({ item, printed: !item.printed })}
                       slotProps={{ input: { 'aria-label': `${item.productName}: ${item.printed ? 'impresso' : 'por imprimir'}` } }}
                       sx={{ '&.Mui-checked': { color: tokens.success } }}
@@ -87,8 +96,19 @@ export function OrderItemsChecklist({ order, dense }: { order: OrderDto; dense?:
                   {item.productName}
                 </Typography>
                 <Typography variant="caption" component="div" noWrap>
-                  {item.printed && item.printedAt ? `Impresso em ${formatDateTime(item.printedAt)}` : 'Por imprimir'}
+                  {item.stockItemId ? (
+                    <Box component="span" sx={{ color: tokens.success, fontWeight: 500 }}>
+                      <Inventory2Outlined sx={{ fontSize: 13, verticalAlign: '-2px', mr: 0.5 }} />
+                      Do stock
+                    </Box>
+                  ) : item.printed && item.printedAt ? (
+                    `Impresso em ${formatDateTime(item.printedAt)}`
+                  ) : (
+                    'Por imprimir'
+                  )}
+                  {isStock && item.printed && ' · em «Produtos em stock»'}
                 </Typography>
+                {item.stockColors && item.stockColors.length > 0 && <StockColors colors={item.stockColors} />}
                 {item.extras.length > 0 && (
                   <Typography variant="caption" component="div" sx={{ overflowWrap: 'anywhere' }}>
                     {[
@@ -100,8 +120,33 @@ export function OrderItemsChecklist({ order, dense }: { order: OrderDto; dense?:
                       .join(' · ')}
                   </Typography>
                 )}
+                {item.filaments && item.filaments.length > 0 && (
+                  <Stack direction="row" sx={{ flexWrap: 'wrap', columnGap: 1.25, rowGap: 0.25, alignItems: 'center' }} aria-label="Bobinas usadas">
+                    {item.filaments.flatMap((f, i) =>
+                      f.spools.map((s) => (
+                        <Stack key={`${i}-${s.spoolId}`} direction="row" spacing={0.5} sx={{ alignItems: 'center', minWidth: 0 }}>
+                          <ColorDot hex={s.colorHex} size={10} />
+                          <Typography variant="caption" noWrap>
+                            {s.name} · {formatGrams(s.grams)}
+                          </Typography>
+                        </Stack>
+                      )),
+                    )}
+                  </Stack>
+                )}
               </Box>
               <Box sx={{ textAlign: 'right', flexShrink: 0 }}>
+                {isStock ? (
+                  <>
+                    <Typography variant="body2" className="tabular" sx={{ fontWeight: 500 }}>
+                      {formatCents(item.unitCostCents * item.quantity)}
+                    </Typography>
+                    <Typography variant="caption" className="tabular" component="div">
+                      custo{item.quantity > 1 ? ` · ${formatCents(item.unitCostCents)}/un.` : ''}
+                    </Typography>
+                  </>
+                ) : (
+                <>
                 <Typography variant="body2" className="tabular" sx={{ fontWeight: 500 }}>
                   {formatCents(item.lineTotalCents)}
                 </Typography>
@@ -114,6 +159,8 @@ export function OrderItemsChecklist({ order, dense }: { order: OrderDto; dense?:
                       </Box>
                     )}
                   </Typography>
+                )}
+                </>
                 )}
               </Box>
             </Stack>
@@ -132,35 +179,25 @@ export function OrderItemsChecklist({ order, dense }: { order: OrderDto; dense?:
         {pending &&
           (pending.printed ? (
             <>
-              Confirma que <b>{pending.item.quantity > 1 ? `${pending.item.quantity}× ` : ''}«{pending.item.productName}»</b> da encomenda{' '}
-              <b>{formatOrderNumber(order.number)}</b> ({order.customerName}) já foi impresso?
+              Confirma que <b>{pending.item.quantity > 1 ? `${pending.item.quantity}× ` : ''}«{pending.item.productName}»</b> {isStock ? 'do stock' : 'da encomenda'}{' '}
+              <b>{formatOrderNumber(order.number)}</b>
+              {isStock ? '' : ` (${order.customerName})`} já foi impresso?
+              {completesOrder(pending.item) && (
+                <>
+                  {' '}
+                  É o último por imprimir: {isStock ? 'o stock passa logo a ' : 'a encomenda passa logo a '}
+                  <b>{isStock ? '«Em stock»' : '«Pronta para venda»'}</b>.
+                </>
+              )}
             </>
           ) : (
             <>
               <b>«{pending.item.productName}»</b> volta a ficar por imprimir.
-              {order.status === 'ready' && ' A encomenda deixa de estar pronta para venda e volta a «Em impressão».'}
+              {order.status === 'ready' && (isStock ? ' O stock volta a «Em impressão».' : ' A encomenda deixa de estar pronta para venda e volta a «Em impressão».')}
             </>
           ))}
       </ConfirmDialog>
 
-      <ConfirmDialog
-        open={!!finishFor}
-        title="Encomenda finalizada 🎉"
-        confirmLabel="Sim, está pronta para venda"
-        busy={finish.isPending}
-        onClose={() => {
-          setFinishFor(null);
-          toast.info('Todos os produtos impressos. Pode marcar a encomenda como pronta mais tarde.');
-        }}
-        onConfirm={() => finishFor && finish.mutate(finishFor.id)}
-      >
-        {finishFor && (
-          <>
-            Todos os produtos da encomenda <b>{formatOrderNumber(finishFor.number)}</b> ({finishFor.customerName}) estão impressos. Esta encomenda foi
-            finalizada e está pronta para a venda. Confirmas?
-          </>
-        )}
-      </ConfirmDialog>
     </>
   );
 }

@@ -4,23 +4,42 @@ import CheckRounded from '@mui/icons-material/CheckRounded';
 import DeleteOutlineRounded from '@mui/icons-material/DeleteOutlineRounded';
 import RemoveRounded from '@mui/icons-material/RemoveRounded';
 import ReplayRounded from '@mui/icons-material/ReplayRounded';
+import Inventory2Outlined from '@mui/icons-material/Inventory2Outlined';
 import ShoppingBagOutlined from '@mui/icons-material/ShoppingBagOutlined';
-import { Alert, Box, Button, Card, Checkbox, Divider, FormControlLabel, IconButton, InputAdornment, Stack, TextField, ToggleButton, ToggleButtonGroup, Tooltip, Typography } from '@mui/material';
-import { useMutation } from '@tanstack/react-query';
+import { Alert, Box, Button, Card, Checkbox, Divider, FormControlLabel, IconButton, InputAdornment, Stack, Tab, Tabs, TextField, ToggleButton, ToggleButtonGroup, Tooltip, Typography } from '@mui/material';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { CONTACT_SOURCE_LABELS, CONTACT_SOURCES, extrasCents, orderInputSchema, type CatalogProductDto, type ContactSource, type OrderDto, type ProductExtra } from '../../contract';
+import {
+  allocateGrams,
+  CONTACT_SOURCE_LABELS,
+  CONTACT_SOURCES,
+  extrasCents,
+  neededGrams,
+  orderInputSchema,
+  realUnitCostCents,
+  type CatalogProductDto,
+  type ContactSource,
+  type OrderDto,
+  type OrderKind,
+  type ProductExtra,
+  type StockColor,
+  type StockItemDto,
+} from '../../contract';
 import { DateField } from '../../components/DateField';
 import { contactSourceIcon } from '../../components/orderStatus';
 import { ProductImage } from '../../components/ProductImage';
 import { ProductSearch } from '../../components/ProductSearch';
 import { useToast } from '../../components/toast';
 import { ErrorState, FormField, LoadingState, PageHeader, SectionCard } from '../../components/ui';
-import { useApplyOrder, useInvalidateOrders, useOrder } from '../../hooks/queries';
+import { keys, useApplyOrder, useFilaments, useInvalidateOrders, useOrder, useStockItems } from '../../hooks/queries';
 import { apiFieldErrors, validate, type FieldErrors } from '../../lib/forms';
-import { centsToInputText, eurosTextToCents, formatCents, formatOrderNumber, formatUnitCost, todayYmd } from '../../lib/format';
+import { centsToInputText, eurosTextToCents, formatCents, formatGrams, formatOrderNumber, formatUnitCost, todayYmd } from '../../lib/format';
 import { api, errorMessage } from '../../services/api';
 import { tokens } from '../../theme/theme';
+import { StockColors } from '../stock/StockColors';
+import { StockSearch } from '../stock/StockSearch';
+import { LineFilaments, type Slot, type SlotAlloc } from './LineFilaments';
 
 interface Line {
   key: string;
@@ -31,8 +50,12 @@ interface Line {
   imageUrl: string | null;
   /** Preço atual do produto (null se o produto já não existir). */
   catalogPriceCents: number | null;
-  /** Custo unitário com todos os extras. */
+  /** Custo unitário com todos os extras (estimado, até as bobinas estarem todas escolhidas). */
   costCents: number;
+  /** Custo unitário sem o material (com todos os extras); null nas linhas antigas. */
+  baseCostCents: number | null;
+  /** Filamentos e bobinas escolhidas. null = linha antiga (sem bobinas, fica como está). */
+  slots: Slot[] | null;
   extras: ProductExtra[];
   /** Extras (ids dos custos) que este produto não leva nesta encomenda. */
   excluded: string[];
@@ -41,6 +64,10 @@ interface Line {
   /** Valor final da linha escrito pelo utilizador (vazio = quantidade × preço). Exclui `price`. */
   total: string;
   printed: boolean;
+  /** Linha que sai do stock (encomendas): já impressa, sem bobinas, custo do stock. */
+  stock?: { itemId: string; colors: StockColor[]; ownQty: number };
+  /** Stocks: produto já impresso, já em «Produtos em stock» — não se altera aqui. */
+  locked: boolean;
 }
 
 let keySeq = 0;
@@ -53,12 +80,34 @@ const lineFromCatalog = (p: CatalogProductDto): Line => ({
   imageUrl: p.imageUrl,
   catalogPriceCents: p.priceCents,
   costCents: p.costCents,
+  baseCostCents: p.costCents - p.materialCostCents,
+  slots: p.filaments.map((f) => ({ grams: f.grams, spoolIds: [''], prev: [] })),
   extras: p.extras,
   excluded: [],
   quantity: '',
   price: '',
   total: '',
   printed: false,
+  locked: false,
+});
+
+const lineFromStock = (s: StockItemDto): Line => ({
+  key: lineKey(),
+  productId: s.productId,
+  productName: s.productName,
+  imageUrl: s.imageUrl,
+  catalogPriceCents: s.priceCents,
+  costCents: s.unitCostCents,
+  baseCostCents: null,
+  slots: null,
+  extras: [],
+  excluded: [],
+  quantity: '',
+  price: '',
+  total: '',
+  printed: true,
+  stock: { itemId: s.id, colors: s.colors, ownQty: 0 },
+  locked: false,
 });
 
 const linesFromOrder = (o: OrderDto): Line[] =>
@@ -70,6 +119,8 @@ const linesFromOrder = (o: OrderDto): Line[] =>
     imageUrl: i.productImageUrl,
     catalogPriceCents: i.catalogPriceCents,
     costCents: i.unitCostCents + extrasCents(i.extras.filter((e) => !e.included)),
+    baseCostCents: i.baseUnitCostCents,
+    slots: i.filaments?.map((f) => ({ grams: f.grams, spoolIds: f.spools.map((s) => s.spoolId), prev: f.spools })) ?? null,
     extras: i.extras,
     excluded: i.extras.filter((e) => !e.included).map((e) => e.costId),
     quantity: String(i.quantity),
@@ -78,6 +129,8 @@ const linesFromOrder = (o: OrderDto): Line[] =>
       ? { price: centsToInputText(i.unitPriceCents), total: '' }
       : { price: '', total: centsToInputText(i.lineTotalCents) }),
     printed: i.printed,
+    stock: i.stockItemId ? { itemId: i.stockItemId, colors: i.stockColors ?? [], ownQty: i.quantity } : undefined,
+    locked: o.kind === 'stock' && i.printed,
   }));
 
 /** Quantidade vazia = 1 (placeholder); preço vazio = preço do produto (placeholder). */
@@ -97,17 +150,27 @@ const toggleExtra = (l: Line, costId: string): Partial<Line> => ({
   excluded: l.excluded.includes(costId) ? l.excluded.filter((x) => x !== costId) : [...l.excluded, costId],
   price: !hasTotal(l) && priceOf(l) === defaultPrice(l) ? '' : l.price,
 });
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
 /** Só há colunas quando o cartão tem largura para elas (depende do menu e do resumo ao lado, não só do ecrã). */
 const COLUMNS = '44px minmax(0,1fr) 124px 124px 124px 40px';
+/** Stock: sem preços. */
+const STOCK_COLUMNS = '44px minmax(0,1fr) 124px 40px';
 
-export function OrderFormPage() {
+/** Formulário de encomenda ou de stock (kind="stock": sem cliente, preços nem fonte de contacto). */
+export function OrderFormPage({ kind = 'order' }: { kind?: OrderKind }) {
   const { id } = useParams();
   const isEdit = !!id;
+  const isStock = kind === 'stock';
+  const basePath = isStock ? '/stock' : '/encomendas';
+  const noun = isStock ? 'stock' : 'encomenda';
   const navigate = useNavigate();
   const toast = useToast();
   const invalidate = useInvalidateOrders();
+  const qc = useQueryClient();
   const apply = useApplyOrder();
   const existing = useOrder(id);
+  const filaments = useFilaments();
 
   const [customerName, setCustomerName] = useState('');
   const [contactSource, setContactSource] = useState<ContactSource | ''>('');
@@ -116,15 +179,19 @@ export function OrderFormPage() {
   const [lines, setLines] = useState<Line[]>([]);
   /** Nº de encomendas iguais a criar (vazio = 1). */
   const [copies, setCopies] = useState('');
-  const copyCount = isEdit ? 1 : Math.max(1, Number(copies) || 1);
+  const copyCount = isEdit || isStock ? 1 : Math.max(1, Number(copies) || 1);
+  /** Produtos novos (a imprimir) ou do stock (já impressos). */
+  const [source, setSource] = useState<'new' | 'stock'>('new');
   const [errors, setErrors] = useState<FieldErrors>({});
+  /** Depois de tentar gravar: assinala as bobinas por escolher. */
+  const [submitted, setSubmitted] = useState(false);
   const initialized = useRef(false);
 
   useEffect(() => {
     if (isEdit && existing.data && !initialized.current) {
       const o = existing.data;
       setCustomerName(o.customerName);
-      setContactSource(o.contactSource);
+      setContactSource(o.contactSource ?? '');
       setOrderDate(o.orderDate);
       setNotes(o.notes ?? '');
       setLines(linesFromOrder(o));
@@ -143,34 +210,150 @@ export function OrderFormPage() {
     });
     setErrors((e) => ({ ...e, items: '' }));
   };
+  /** Do stock: a mesma linha de stock soma 1 à quantidade. */
+  const addFromStock = (st: StockItemDto) => {
+    setLines((ls) => {
+      const same = ls.find((l) => l.stock?.itemId === st.id);
+      if (same) return ls.map((l) => (l === same ? { ...l, quantity: String(qtyOf(l) + 1) } : l));
+      return [...ls, lineFromStock(st)];
+    });
+    setErrors((e) => ({ ...e, items: '' }));
+  };
   const update = (key: string, patch: Partial<Line>) => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
   const remove = (key: string) => setLines((ls) => ls.filter((l) => l.key !== key));
+
+  // ---- Produtos do stock: o máximo de cada linha (o que há + o que esta encomenda já tinha) ----
+  const stockAvail = useStockItems({ limit: 200 }, !isStock);
+  const stockMax = useMemo(() => {
+    const avail = new Map((stockAvail.data ?? []).map((s) => [s.id, s.quantity]));
+    return (l: Line) => (l.stock ? (avail.get(l.stock.itemId) ?? 0) + l.stock.ownQty : Infinity);
+  }, [stockAvail.data]);
+  /** Unidades de cada linha de stock já nesta encomenda (para a pesquisa só oferecer o resto). */
+  const reservedOf = (itemId: string) => lines.filter((l) => l.stock?.itemId === itemId).reduce((n, l) => n + qtyOf(l) - (l.stock?.ownQty ?? 0), 0);
+  const stockShort = lines.filter((l) => l.stock && stockAvail.data && qtyOf(l) > stockMax(l));
+
+  // ---- Bobinas: stock disponível e distribuição das gramas ----
+  const spoolsById = useMemo(() => new Map((filaments.data ?? []).map((s) => [s.id, s])), [filaments.data]);
+  /** O que esta encomenda já gastou (edição): volta a estar disponível para ela. */
+  const ownUsage = useMemo(() => {
+    const m = new Map<string, number>();
+    if (existing.data && existing.data.status !== 'sold') {
+      for (const it of existing.data.items) for (const f of it.filaments ?? []) for (const s of f.spools) m.set(s.spoolId, round2((m.get(s.spoolId) ?? 0) + s.grams));
+    }
+    return m;
+  }, [existing.data]);
+  const availableOf = useMemo(
+    () => (spoolId: string) => {
+      const s = spoolsById.get(spoolId);
+      return s ? round2((s.isActive ? s.currentStockGrams : 0) + (ownUsage.get(spoolId) ?? 0)) : 0;
+    },
+    [spoolsById, ownUsage],
+  );
+  const spoolOptions = useMemo(() => (filaments.data ?? []).filter((s) => s.isActive), [filaments.data]);
+
+  /** Distribui as gramas de cada filamento pelas bobinas, linha a linha (uma bobina pode servir várias). */
+  const allocation = useMemo(() => {
+    const left = new Map<string, number>();
+    const avail = (id: string) => (left.has(id) ? left.get(id)! : availableOf(id));
+    const usage = new Map<string, number>();
+    const perLine = lines.map((l): SlotAlloc[] | null => {
+      if (!l.slots) return null;
+      const q = qtyOf(l);
+      const qty = Number.isInteger(q) && q >= 1 ? q : 1;
+      return l.slots.map((slot) => {
+        const need = neededGrams(slot.grams, qty);
+        const ids = slot.spoolIds.filter(Boolean);
+        const lastAvailable = ids.length ? Math.max(0, avail(ids[ids.length - 1]!)) : 0;
+        const r = allocateGrams(need, ids, avail);
+        const byId = new Map<string, number>();
+        ids.forEach((id, k) => {
+          const g = r.grams[k] ?? 0;
+          byId.set(id, g);
+          left.set(id, round2(avail(id) - g));
+          usage.set(id, round2((usage.get(id) ?? 0) + g));
+        });
+        return { need, byId, missing: ids.length ? r.missing : 0, incomplete: ids.length === 0 || slot.spoolIds.some((x) => !x), lastAvailable };
+      });
+    });
+    return { perLine, usage };
+  }, [lines, availableOf]);
+
+  /** Custo unitário: real quando as bobinas estão todas escolhidas e chegam; senão a estimativa do produto. */
+  const unitCostOf = (l: Line, allocs: SlotAlloc[] | null): { cents: number; estimated: boolean } => {
+    if (l.stock) return { cents: l.costCents, estimated: false };
+    const fallback = { cents: l.costCents - deducted(l), estimated: !!l.slots };
+    if (!l.slots || !allocs || l.baseCostCents === null || allocs.some((a) => a.incomplete || a.missing > 0)) return fallback;
+    const q = qtyOf(l);
+    if (!Number.isInteger(q) || q < 1) return fallback;
+    const filamentsUsed = l.slots.map((slot, i) => ({
+      grams: slot.grams,
+      spools: [...allocs[i]!.byId].map(([spoolId, grams]) => {
+        const prev = slot.prev.find((p) => p.spoolId === spoolId);
+        const s = spoolsById.get(spoolId);
+        return { spoolId, name: '', colorHex: null, grams, pricePerKgCents: prev?.pricePerKgCents ?? s?.pricePerKgCents ?? 0, efficiencyFactor: prev?.efficiencyFactor ?? s?.efficiencyFactor ?? 1 };
+      }),
+    }));
+    return { cents: realUnitCostCents(l.baseCostCents, deducted(l), filamentsUsed, q), estimated: false };
+  };
 
   const totals = useMemo(() => {
     let total = 0;
     let cost = 0;
     let units = 0;
     let valid = true;
-    for (const l of lines) {
+    let estimated = false;
+    lines.forEach((l, idx) => {
       const q = qtyOf(l);
-      const p = priceOf(l);
+      const p = isStock ? 0 : priceOf(l);
       if (!Number.isInteger(q) || q < 1 || Number.isNaN(p) || p < 0) {
         valid = false;
-        continue;
+        return;
       }
-      total += totalOf(l);
-      cost += q * (l.costCents - deducted(l));
+      const c = unitCostOf(l, allocation.perLine[idx] ?? null);
+      estimated ||= c.estimated;
+      total += isStock ? 0 : totalOf(l);
+      cost += q * c.cents;
       units += q;
+    });
+    return { total, cost, profit: total - cost, units, valid, estimated };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lines, allocation, spoolsById]);
+
+  /** Bobinas por escolher ou que não chegam. */
+  const spoolProblems = allocation.perLine.some((a) => a?.some((s) => s.incomplete || s.missing > 0));
+  /** Várias encomendas iguais: cada bobina tem de chegar para todas. */
+  const copiesShortage = useMemo(() => {
+    if (copyCount <= 1) return null;
+    for (const [id, g] of allocation.usage) {
+      const need = round2(g * copyCount);
+      if (need > availableOf(id)) return { name: spoolsById.get(id)?.name ?? '', need, available: availableOf(id) };
     }
-    return { total, cost, profit: total - cost, units, valid };
-  }, [lines]);
+    return null;
+  }, [allocation, copyCount, availableOf, spoolsById]);
 
   const payload = () => ({
-    customerName,
-    contactSource: contactSource || (undefined as unknown as ContactSource),
+    kind,
+    customerName: isStock ? '' : customerName,
+    contactSource: isStock ? null : contactSource || (undefined as unknown as ContactSource),
     orderDate,
     notes: notes || null,
-    items: lines.map((l) => ({ id: l.id ?? null, productId: l.productId, quantity: qtyOf(l), unitPriceCents: priceOf(l), lineTotalCents: hasTotal(l) ? totalOf(l) : null, excludedExtras: l.excluded })),
+    items: lines.map((l, idx) => ({
+      id: l.id ?? null,
+      productId: l.productId,
+      stockItemId: l.stock?.itemId ?? null,
+      quantity: qtyOf(l),
+      unitPriceCents: isStock ? 0 : priceOf(l),
+      lineTotalCents: !isStock && hasTotal(l) ? totalOf(l) : null,
+      excludedExtras: l.excluded,
+      filaments: l.slots
+        ? l.slots.map((slot, i) => ({
+            spools: slot.spoolIds
+              .filter(Boolean)
+              .map((spoolId) => ({ spoolId, grams: allocation.perLine[idx]?.[i]?.byId.get(spoolId) ?? 0 }))
+              .filter((s) => s.grams > 0),
+          }))
+        : null,
+    })),
   });
 
   const mutation = useMutation({
@@ -182,12 +365,15 @@ export function OrderFormPage() {
       if ('created' in o) {
         toast.success(`${o.created} encomendas criadas (${o.labels[0]} a ${o.labels[o.labels.length - 1]}).`);
         await invalidate();
-        navigate('/encomendas', { replace: true });
+        navigate(basePath, { replace: true });
         return;
       }
-      toast.success(isEdit ? 'Encomenda atualizada.' : `Encomenda ${formatOrderNumber(o.number)} criada.`);
+      toast.success(isEdit ? (isStock ? 'Stock atualizado.' : 'Encomenda atualizada.') : isStock ? `Stock ${formatOrderNumber(o.number)} criado.` : `Encomenda ${formatOrderNumber(o.number)} criada.`);
       await apply(o); // sem estado anterior: marca também as listas como desatualizadas
-      navigate(`/encomendas/${o.id}`, { replace: true });
+      // O uso dos extras e o stock das bobinas mudaram
+      await Promise.all([keys.costs, keys.dashboard].map((queryKey) => qc.invalidateQueries({ queryKey, refetchType: 'none' })));
+      await qc.invalidateQueries({ queryKey: keys.filaments });
+      navigate(`${basePath}/${o.id}`, { replace: true });
     },
     onError: (e) => {
       setErrors(apiFieldErrors(e));
@@ -199,10 +385,14 @@ export function OrderFormPage() {
     e.preventDefault();
     if (mutation.isPending || sold) return;
     const b = payload();
+    setSubmitted(true);
     const { errors: errs } = validate(orderInputSchema, b);
     // Erros das linhas: agregados numa mensagem
     const lineErr = Object.keys(errs).find((k) => k === 'items') ? errs.items : undefined;
     if (!totals.valid) errs.items = 'Verifique as quantidades (inteiro ≥ 1) e os preços dos produtos.';
+    else if (stockShort.length > 0) errs.items = `Só há ${stockMax(stockShort[0]!)} de «${stockShort[0]!.productName}» em stock. Reduza a quantidade.`;
+    else if (spoolProblems) errs.items = 'Escolha a bobina de cada filamento. Onde uma bobina não chega, adicione outra.';
+    else if (copiesShortage) errs.items = `A bobina «${copiesShortage.name}» não chega para ${copyCount} encomendas iguais.`;
     else if (lineErr) errs.items = lineErr;
     setErrors(errs);
     if (Object.keys(errs).length > 0) {
@@ -218,23 +408,45 @@ export function OrderFormPage() {
   return (
     <>
       <PageHeader
-        title={isEdit && existing.data ? `Editar encomenda ${formatOrderNumber(existing.data.number)}` : 'Nova encomenda'}
-        subtitle="Escolha os produtos do catálogo; o preço vem do produto e pode ser ajustado (desconto ou acréscimo)."
+        title={isEdit && existing.data ? `Editar ${noun} ${formatOrderNumber(existing.data.number)}` : isStock ? 'Novo stock' : 'Nova encomenda'}
+        subtitle={
+          isStock
+            ? 'Produtos a imprimir para ter em stock. Escolha a bobina de cada filamento: o filamento é gasto já e o custo fica o real.'
+            : 'Escolha os produtos (novos ou do stock) e, para cada filamento, a bobina a usar. O preço vem do produto e pode ser ajustado; o custo passa a ser o real.'
+        }
         actions={
-          <Button variant="outlined" startIcon={<ArrowBackRounded />} component={Link} to={isEdit ? `/encomendas/${id}` : '/encomendas'}>
-            {isEdit ? 'Voltar à encomenda' : 'Voltar'}
+          <Button variant="outlined" startIcon={<ArrowBackRounded />} component={Link} to={isEdit ? `${basePath}/${id}` : basePath}>
+            {isEdit ? `Voltar ${isStock ? 'ao stock' : 'à encomenda'}` : 'Voltar'}
           </Button>
         }
       />
 
       {sold && (
         <Alert severity="info" sx={{ mb: 2.5, borderRadius: 3 }}>
-          Esta encomenda já foi vendida e não pode ser alterada. Para a editar, anule primeiro a venda em Vendas.
+          Esta encomenda já foi vendida e não pode ser alterada. Para a editar, mude primeiro o estado da encomenda.
         </Alert>
       )}
 
       <Box component="form" onSubmit={submit} noValidate sx={{ display: 'grid', gap: 2.5, gridTemplateColumns: { xs: '1fr', lg: 'minmax(0, 1fr) 360px' }, alignItems: 'start' }}>
         <Stack spacing={2.5} sx={{ minWidth: 0 }}>
+          {isStock ? (
+            <SectionCard title="Stock">
+              <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: '220px 1fr' }, alignItems: 'start' }}>
+                <Box>
+                  <Typography component="div" variant="body2" sx={{ fontWeight: 500, mb: 0.75 }}>
+                    Data de criação
+                  </Typography>
+                  <DateField aria-label="Data de criação" value={orderDate} onChange={(v) => setOrderDate(v || todayYmd())} />
+                  {errors.orderDate && (
+                    <Typography variant="caption" color="error" sx={{ mt: 0.75, display: 'block' }}>
+                      {errors.orderDate}
+                    </Typography>
+                  )}
+                </Box>
+                <FormField label="Notas (opcional)" placeholder="Ex.: para a feira de sábado" multiline minRows={1} value={notes} onChange={(e) => setNotes(e.target.value)} />
+              </Box>
+            </SectionCard>
+          ) : (
           <SectionCard title="Cliente">
             <Stack spacing={2.5}>
               <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: '1fr 220px' } }}>
@@ -298,9 +510,23 @@ export function OrderFormPage() {
               <FormField label="Notas (opcional)" placeholder="Ex.: entregar até sexta, cor preferida…" multiline minRows={2} value={notes} onChange={(e) => setNotes(e.target.value)} />
             </Stack>
           </SectionCard>
+          )}
 
-          <SectionCard title="Produtos" subtitle="Pesquise e adicione produtos já registados na aplicação.">
-            {!sold && <ProductSearch onSelect={addProduct} error={errors.items || undefined} />}
+          <SectionCard
+            title="Produtos"
+            subtitle={isStock ? 'Pesquise e adicione os produtos a imprimir para stock.' : 'Adicione produtos a imprimir ou produtos que já tem em stock.'}
+          >
+            {!sold && !isStock && (
+              <Tabs value={source} onChange={(_, v) => setSource(v)} sx={{ mb: 2, minHeight: 40, borderBottom: `1px solid ${tokens.border}`, '& .MuiTab-root': { minHeight: 40, textTransform: 'none', fontWeight: 500 } }}>
+                <Tab value="new" label="Produtos" icon={<ShoppingBagOutlined sx={{ fontSize: 18 }} />} iconPosition="start" />
+                <Tab value="stock" label="Stock" icon={<Inventory2Outlined sx={{ fontSize: 18 }} />} iconPosition="start" />
+              </Tabs>
+            )}
+            {!sold && (source === 'stock' && !isStock ? (
+              <StockSearch onSelect={addFromStock} reserved={reservedOf} error={errors.items || undefined} />
+            ) : (
+              <ProductSearch onSelect={addProduct} error={errors.items || undefined} />
+            ))}
             {lines.length === 0 ? (
               <Stack sx={{ alignItems: 'center', py: 4, color: 'text.secondary', gap: 1 }}>
                 <ShoppingBagOutlined />
@@ -308,8 +534,8 @@ export function OrderFormPage() {
               </Stack>
             ) : (
               <Box sx={{ containerType: 'inline-size' }}>
-                <Box sx={{ display: { xs: 'none', '@600': 'grid' }, gap: 1.5, mt: 2.5, gridTemplateColumns: COLUMNS }}>
-                  {['', 'Produto', 'Quantidade', 'Preço unitário', 'Valor final', ''].map((h, i) => (
+                <Box sx={{ display: { xs: 'none', '@600': 'grid' }, gap: 1.5, mt: 2.5, gridTemplateColumns: isStock ? STOCK_COLUMNS : COLUMNS }}>
+                  {(isStock ? ['', 'Produto', 'Quantidade', ''] : ['', 'Produto', 'Quantidade', 'Preço unitário', 'Valor final', '']).map((h, i) => (
                     <Typography key={i} variant="caption" sx={{ fontWeight: 600 }}>
                       {h}
                     </Typography>
@@ -324,15 +550,40 @@ export function OrderFormPage() {
                   const lineTotal = totalOf(l);
                   const priceCustom = l.price.trim() !== '' || hasTotal(l);
                   return (
-                    <Box key={l.key} sx={{ display: 'grid', gap: 1.5, py: 1.5, alignItems: 'center', gridTemplateColumns: { xs: '44px 1fr auto', '@600': COLUMNS } }}>
+                    <Box key={l.key} sx={{ display: 'grid', gap: 1.5, py: 1.5, alignItems: 'center', gridTemplateColumns: { xs: '44px 1fr auto', '@600': isStock ? STOCK_COLUMNS : COLUMNS } }}>
                       <ProductImage url={l.imageUrl} alt={l.productName} size={44} />
                       <Box sx={{ minWidth: 0 }}>
                         <Typography variant="body2" sx={{ fontWeight: 500, overflowWrap: 'anywhere' }}>
                           {l.productName}
                         </Typography>
                         <Typography variant="caption" component="div">
-                          {l.catalogPriceCents === null ? 'Produto eliminado do catálogo' : `Preço do produto: ${formatCents(l.catalogPriceCents)}`}
-                          {l.printed && (
+                          {l.stock ? (
+                            <Box component="span" sx={{ color: tokens.success, fontWeight: 500 }}>
+                              <Inventory2Outlined sx={{ fontSize: 13, verticalAlign: '-2px', mr: 0.5 }} />
+                              Do stock
+                              {stockAvail.data && ` · ${stockMax(l) === 1 ? '1 disponível' : `${stockMax(l)} disponíveis`}`}
+                              {l.stock.colors.length > 0 && (
+                                <Box component="span" sx={{ display: 'block', mt: 0.25 }}>
+                                  <StockColors colors={l.stock.colors} />
+                                </Box>
+                              )}
+                            </Box>
+                          ) : isStock ? (
+                            (() => {
+                              const c = unitCostOf(l, allocation.perLine[lines.indexOf(l)] ?? null);
+                              return `Custo${c.estimated ? ' estimado' : ''}: ${formatCents(c.cents)}/un.`;
+                            })()
+                          ) : l.catalogPriceCents === null ? (
+                            'Produto eliminado do catálogo'
+                          ) : (
+                            `Preço do produto: ${formatCents(l.catalogPriceCents)}`
+                          )}
+                          {l.locked && (
+                            <Box component="span" sx={{ display: 'block', color: 'text.secondary' }}>
+                              Já em «Produtos em stock»: ajuste a quantidade na página Stock.
+                            </Box>
+                          )}
+                          {l.printed && !l.stock && (
                             <Box component="span" sx={{ ml: 1, color: 'success.main', fontWeight: 500 }}>
                               <CheckRounded sx={{ fontSize: 13, verticalAlign: '-2px' }} /> impresso
                             </Box>
@@ -341,25 +592,34 @@ export function OrderFormPage() {
                       </Box>
 
                       {/* Quantidade */}
-                      <Stack direction="row" sx={{ alignItems: 'center', gridColumn: { xs: '2', '@600': 'auto' } }}>
-                        <IconButton size="small" aria-label="Diminuir quantidade" disabled={sold || q <= 1} onClick={() => update(l.key, { quantity: String(Math.max(1, q - 1)) })}>
+                      <Box sx={{ gridColumn: { xs: '2', '@600': 'auto' }, position: 'relative' }}>
+                      <Stack direction="row" sx={{ alignItems: 'center' }}>
+                        <IconButton size="small" aria-label="Diminuir quantidade" disabled={sold || l.locked || q <= 1} onClick={() => update(l.key, { quantity: String(Math.max(1, q - 1)) })}>
                           <RemoveRounded fontSize="small" />
                         </IconButton>
                         <TextField
                           size="small"
                           value={l.quantity}
                           placeholder="1"
-                          disabled={sold}
+                          disabled={sold || l.locked}
+                          error={!mutation.isSuccess && stockShort.includes(l)}
                           onChange={(e) => update(l.key, { quantity: e.target.value.replace(/[^\d]/g, '') })}
                           slotProps={{ htmlInput: { inputMode: 'numeric', 'aria-label': `Quantidade de ${l.productName}`, style: { textAlign: 'center' } } }}
                           sx={{ width: 56 }}
                         />
-                        <IconButton size="small" aria-label="Aumentar quantidade" disabled={sold} onClick={() => update(l.key, { quantity: String(q + 1) })}>
+                        <IconButton size="small" aria-label="Aumentar quantidade" disabled={sold || l.locked || (!!l.stock && !!stockAvail.data && q >= stockMax(l))} onClick={() => update(l.key, { quantity: String(q + 1) })}>
                           <AddRounded fontSize="small" />
                         </IconButton>
                       </Stack>
+                      {!mutation.isSuccess && stockShort.includes(l) && (
+                        <Typography variant="caption" color="error" component="div" sx={{ position: { '@600': 'absolute' }, left: 0, right: 0, textAlign: 'center', whiteSpace: 'nowrap' }}>
+                          Máximo {stockMax(l)} em stock
+                        </Typography>
+                      )}
+                      </Box>
 
                       {/* Preço unitário */}
+                      {!isStock && (<>
                       <Box sx={{ gridColumn: { xs: '2 / 4', '@600': 'auto' } }}>
                         <Typography variant="caption" sx={{ display: { xs: 'block', '@600': 'none' } }}>
                           Preço unitário
@@ -415,9 +675,10 @@ export function OrderFormPage() {
                           <Typography variant="caption">unitário arredondado</Typography>
                         )}
                       </Box>
-                      <Tooltip title="Remover da encomenda">
+                      </>)}
+                      <Tooltip title={l.locked ? 'Já está em «Produtos em stock»: retire-o com o «−» na página Stock' : `Remover ${isStock ? 'do stock' : 'da encomenda'}`}>
                         <Box component="span" sx={{ gridColumn: { xs: 3, '@600': 'auto' }, gridRow: { xs: 1, '@600': 'auto' } }}>
-                          <IconButton aria-label={`Remover ${l.productName}`} disabled={sold} onClick={() => remove(l.key)} sx={{ color: 'text.secondary' }}>
+                          <IconButton aria-label={`Remover ${l.productName}`} disabled={sold || l.locked} onClick={() => remove(l.key)} sx={{ color: 'text.secondary' }}>
                             <DeleteOutlineRounded fontSize="small" />
                           </IconButton>
                         </Box>
@@ -456,6 +717,28 @@ export function OrderFormPage() {
                           )}
                         </Box>
                       )}
+
+                      {/* Bobinas de cada filamento: aqui é que se gasta o stock e se sabe o custo real */}
+                      <Box sx={{ gridColumn: { xs: '1 / -1', '@600': '2 / -1' }, mt: -0.25 }}>
+                        {l.stock ? (
+                          <Typography variant="caption">Já impresso: não gasta bobinas. Custo do stock: {formatCents(l.costCents)}/un.</Typography>
+                        ) : l.slots ? (
+                          <LineFilaments
+                            name={l.productName}
+                            quantity={Number.isInteger(q) && q >= 1 ? q : 1}
+                            slots={l.slots}
+                            allocs={allocation.perLine[lines.indexOf(l)] ?? []}
+                            options={spoolOptions}
+                            spoolsById={spoolsById}
+                            availableOf={availableOf}
+                            disabled={sold || l.locked}
+                            showErrors={submitted}
+                            onChange={(slots) => update(l.key, { slots })}
+                          />
+                        ) : (
+                          <Typography variant="caption">Linha anterior às bobinas na encomenda: o filamento ficou registado no produto.</Typography>
+                        )}
+                      </Box>
                     </Box>
                   );
                 })}
@@ -469,7 +752,7 @@ export function OrderFormPage() {
           <Card>
             <Box sx={{ px: 2.5, pt: 2.5, pb: 2 }}>
               <Typography variant="h3" component="h2">
-                Resumo da encomenda
+                {isStock ? 'Resumo do stock' : 'Resumo da encomenda'}
               </Typography>
               <Typography variant="subtitle2" sx={{ mt: 0.25 }}>
                 {totals.units === 1 ? '1 artigo' : `${totals.units} artigos`} · {lines.length === 1 ? '1 produto' : `${lines.length} produtos`}
@@ -477,20 +760,26 @@ export function OrderFormPage() {
             </Box>
             <Divider />
             <Stack sx={{ px: 2.5, py: 1.5 }} spacing={1.1}>
+              {!isStock && (
               <Stack direction="row" sx={{ justifyContent: 'space-between' }}>
                 <Typography variant="body2">Total</Typography>
                 <Typography className="tabular" sx={{ fontWeight: 600, fontSize: '1.15rem' }}>
                   {formatCents(totals.total)}
                 </Typography>
               </Stack>
+              )}
               <Stack direction="row" sx={{ justifyContent: 'space-between' }}>
                 <Typography variant="body2" color="text.secondary">
-                  Custo de produção
+                  Custo de produção{totals.estimated ? ' (estimado)' : ''}
                 </Typography>
                 <Typography variant="body2" className="tabular">
                   {formatCents(totals.cost)}
                 </Typography>
               </Stack>
+              {totals.estimated && (
+                <Typography variant="caption">Fica com o custo real quando escolher as bobinas de todos os filamentos.</Typography>
+              )}
+              {!isStock && (
               <Stack direction="row" sx={{ justifyContent: 'space-between' }}>
                 <Typography variant="body2" color="text.secondary">
                   Ganho estimado
@@ -499,19 +788,22 @@ export function OrderFormPage() {
                   {formatCents(totals.profit)}
                 </Typography>
               </Stack>
+              )}
             </Stack>
           </Card>
-          {!isEdit && (
+          {!isEdit && !isStock && (
             <Card sx={{ mt: 2, p: 2.5 }}>
               <FormField
                 label="Nº de encomendas iguais"
                 placeholder="1"
                 value={copies}
                 onChange={(e) => setCopies(e.target.value.replace(/\D/g, ''))}
-                error={copyCount > 50}
+                error={copyCount > 50 || !!copiesShortage}
                 helperText={
                   copyCount > 50
                     ? 'Máximo de 50 de cada vez.'
+                    : copiesShortage
+                      ? `A bobina «${copiesShortage.name}» tem ${formatGrams(copiesShortage.available)}; para ${copyCount} encomendas são precisas ${formatGrams(copiesShortage.need)}.`
                     : copyCount > 1
                       ? `Cria ${copyCount} encomendas separadas, cada uma com o seu número. Total: ${formatCents(totals.total * copyCount)}.`
                       : 'Para criar várias encomendas iguais de uma vez.'
@@ -521,7 +813,7 @@ export function OrderFormPage() {
             </Card>
           )}
           <Button type="submit" variant="contained" fullWidth size="large" disabled={mutation.isPending || sold || copyCount > 50} sx={{ mt: 2, minHeight: 48, fontSize: '1rem' }}>
-            {mutation.isPending ? 'A guardar…' : isEdit ? 'Guardar alterações' : copyCount > 1 ? `Criar ${copyCount} encomendas` : 'Criar encomenda'}
+            {mutation.isPending ? 'A guardar…' : isEdit ? 'Guardar alterações' : isStock ? 'Criar stock' : copyCount > 1 ? `Criar ${copyCount} encomendas` : 'Criar encomenda'}
           </Button>
         </Box>
       </Box>

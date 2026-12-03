@@ -8,7 +8,7 @@ import { statusColors, statusIcon } from '../../components/status';
 import { DecimalField } from '../../components/ui';
 import { PRINT_STATUS_LABELS, PRINT_STATUSES, type ProductDto } from '../../contract';
 import { useInvalidateAll, useInvalidateProducts } from '../../hooks/queries';
-import { eurosTextToCents, formatGrams } from '../../lib/format';
+import { eurosTextToCents } from '../../lib/format';
 import { api } from '../../services/api';
 
 const count = (n: number) => (n === 1 ? '1 produto' : `${n} produtos`);
@@ -18,7 +18,7 @@ export function ProductsBulkBar({ products, selection }: { products: ProductDto[
   const [price, setPrice] = useState('');
   const [priceError, setPriceError] = useState('');
   const bulk = useBulk(selection, useInvalidateProducts(), () => setDialog(null));
-  const removal = useBulk(selection, useInvalidateAll(), () => setDialog(null)); // também repõe stock
+  const removal = useBulk(selection, useInvalidateAll(), () => setDialog(null));
   const selected = products.filter((p) => selection.has(p.id));
 
   return (
@@ -75,9 +75,9 @@ export function ProductsBulkBar({ products, selection }: { products: ProductDto[
         danger
         busy={removal.isPending}
         onClose={() => setDialog(null)}
-        onConfirm={() => removal.mutate({ run: (ids) => api.products.bulkDelete(ids), done: (n) => `${count(n)} eliminado${n === 1 ? '' : 's'} e stock reposto.` })}
+        onConfirm={() => removal.mutate({ run: (ids) => api.products.bulkDelete(ids), done: (n) => `${count(n)} eliminado${n === 1 ? '' : 's'}.` })}
       >
-        São repostos <b>{formatGrams(selected.reduce((s, p) => s + p.filamentGrams, 0))}</b> de filamento nas respetivas bobinas. Os movimentos ficam no histórico de stock.
+        Deixam de aparecer no catálogo. As encomendas que já os têm ficam como estão e o stock das bobinas não muda.
       </ConfirmDialog>
     </>
   );

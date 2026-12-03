@@ -19,7 +19,7 @@ function Row({ label, value, big, muted }: { label: string; value: string; big?:
 const sourceLabel: Record<ProductPreviewDto['parameters']['source'], string> = {
   current: 'Parâmetros atuais',
   snapshot: 'Parâmetros guardados no registo original',
-  mixed: 'Parâmetros do registo + valores atuais da bobina/impressora trocada',
+  mixed: 'Parâmetros do registo + custo/hora atual da impressora trocada',
 };
 
 /** Resumo de cálculo — valores sempre calculados pelo backend (pré-visualização). */
@@ -39,7 +39,7 @@ export function CalcSummary({ preview, loading }: { preview: ProductPreviewDto |
       </Box>
       <Divider />
       <Box sx={{ px: 2.5, py: 1.5 }}>
-        <Row label="Custo do material" value={v(preview?.materialCostCents)} />
+        <Row label="Material (estimado)" value={v(preview?.materialCostCents)} />
         <Row label="Custo da máquina" value={v(preview?.machineCostCents)} />
         <Row label="Custo da mão de obra" value={v(preview?.laborCostCents)} />
         <Row label="Custo adicional" value={v(preview?.additionalCostCents)} />
@@ -59,7 +59,7 @@ export function CalcSummary({ preview, loading }: { preview: ProductPreviewDto |
       {p && (
         <Box sx={{ px: 2.5, py: 1.75, bgcolor: tokens.surfaceMuted, borderTop: `1px solid ${tokens.border}` }}>
           <Typography variant="caption" component="p" sx={{ lineHeight: 1.7 }}>
-            Filamento {formatCents(p.filamentPricePerKgCents)}/kg × {formatFactor(p.efficiencyFactor)} · Máquina {formatPerHour(p.machineCostPerHour)} · Mão de obra{' '}
+            Filamento default {formatCents(p.filamentPricePerKgCents)}/kg × {formatFactor(p.efficiencyFactor)} · Máquina {formatPerHour(p.machineCostPerHour)} · Mão de obra{' '}
             {formatCents(p.laborHourlyRateCents)}/h · IVA {formatNumber(p.vatPercent)}% · Margem {formatNumber(p.marginPercent)}%
           </Typography>
           <Typography variant="caption" component="p" sx={{ mt: 0.5, fontWeight: 500 }}>

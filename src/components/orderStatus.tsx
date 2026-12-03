@@ -8,7 +8,8 @@ import PrintOutlined from '@mui/icons-material/PrintOutlined';
 import StorefrontOutlined from '@mui/icons-material/StorefrontOutlined';
 import { Box, LinearProgress, Stack, Typography } from '@mui/material';
 import type { ReactElement } from 'react';
-import { CONTACT_SOURCE_LABELS, ORDER_STATUS_LABELS, type ContactSource, type OrderStatus } from '../contract';
+import Inventory2Outlined from '@mui/icons-material/Inventory2Outlined';
+import { CONTACT_SOURCE_LABELS, statusLabel, type ContactSource, type OrderKind, type OrderStatus } from '../contract';
 import { tokens } from '../theme/theme';
 import { Pill } from './status';
 
@@ -27,10 +28,14 @@ export const orderStatusIcon: Record<OrderStatus, ReactElement> = {
   sold: <EuroRounded sx={{ fontSize: 16 }} />,
 };
 
-export function OrderStatusChip({ status }: { status: OrderStatus }) {
+/** Ícone do estado (num stock, «em stock» tem o ícone de caixa). */
+export const statusIcon = (status: OrderStatus, kind: OrderKind = 'order') =>
+  kind === 'stock' && status === 'ready' ? <Inventory2Outlined sx={{ fontSize: 16 }} /> : orderStatusIcon[status];
+
+export function OrderStatusChip({ status, kind = 'order' }: { status: OrderStatus; kind?: OrderKind }) {
   return (
-    <Pill {...orderStatusColors[status]} icon={orderStatusIcon[status]}>
-      {ORDER_STATUS_LABELS[status]}
+    <Pill {...orderStatusColors[status]} icon={statusIcon(status, kind)}>
+      {statusLabel(status, kind)}
     </Pill>
   );
 }
@@ -42,7 +47,8 @@ export const contactSourceIcon: Record<ContactSource, ReactElement> = {
   other: <MoreHorizRounded sx={{ fontSize: 17 }} />,
 };
 
-export function ContactSourceLabel({ source, variant = 'body2' }: { source: ContactSource; variant?: 'body2' | 'caption' }) {
+export function ContactSourceLabel({ source, variant = 'body2' }: { source: ContactSource | null; variant?: 'body2' | 'caption' }) {
+  if (!source) return <Typography component="span" variant={variant} color="text.secondary">—</Typography>;
   return (
     <Stack direction="row" spacing={0.75} component="span" sx={{ alignItems: 'center', color: 'text.secondary', display: 'inline-flex' }}>
       {contactSourceIcon[source]}

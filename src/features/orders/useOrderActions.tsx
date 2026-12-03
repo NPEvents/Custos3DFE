@@ -1,24 +1,49 @@
+import KeyboardArrowDownRounded from '@mui/icons-material/KeyboardArrowDownRounded';
+import { Button, Menu, MenuItem, Stack } from '@mui/material';
 import { useMutation } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
+import { orderStatusColors, statusIcon } from '../../components/orderStatus';
 import { useToast } from '../../components/toast';
-import type { OrderDto, OrderStatus } from '../../contract';
+import { ORDER_STATUSES, STOCK_STATUSES, statusLabel, type OrderDto, type OrderKind, type OrderStatus } from '../../contract';
 import { formatCents, formatOrderNumber } from '../../lib/format';
 import { useApplyOrder, useInvalidateOrders } from '../../hooks/queries';
 import { api, errorMessage } from '../../services/api';
 
-type Action = 'start' | 'sell' | 'unsell' | 'ready' | 'reopen' | 'delete';
+type Action = OrderStatus | 'delete';
 
-const config: Record<Action, { title: string; confirm: string; danger?: boolean; done: string; status?: OrderStatus }> = {
-  start: { title: 'Pôr em impressão?', confirm: 'Sim, está a imprimir', done: 'Encomenda em impressão.', status: 'printing' },
-  sell: { title: 'Marcar como vendida?', confirm: 'Sim, foi vendida', done: 'Venda registada. A encomenda passou para Vendas.', status: 'sold' },
-  unsell: { title: 'Anular a venda?', confirm: 'Anular venda', danger: true, done: 'Venda anulada. A encomenda voltou a «Pronta para venda».', status: 'ready' },
-  ready: { title: 'Marcar como pronta para venda?', confirm: 'Sim, está pronta', done: 'Encomenda pronta para venda.', status: 'ready' },
-  reopen: { title: 'Reabrir a encomenda?', confirm: 'Reabrir', done: 'Encomenda reaberta.', status: 'printing' },
-  delete: { title: 'Eliminar encomenda?', confirm: 'Eliminar', danger: true, done: 'Encomenda eliminada.' },
-};
+const label = (s: OrderStatus, kind: OrderKind = 'order') => `«${statusLabel(s, kind)}»`;
+const nameOf = (o: OrderDto) => `${o.kind === 'stock' ? 'O stock' : 'A encomenda'} ${formatOrderNumber(o.number)}`;
+const products = (n: number) => (n === 1 ? '1 produto' : `${n} produtos`);
 
-/** Ações de estado/eliminação de uma encomenda, sempre com confirmação. */
+/**
+ * O que acontece além da mudança de estado (as mesmas regras da API): pronta/vendida marcam os
+ * produtos como impressos, «por imprimir» desmarca-os, e vendida entra/sai de Vendas.
+ */
+export function statusEffects(orders: OrderDto[], target: OrderStatus): ReactNode[] {
+  const unprinted = orders.reduce((s, o) => s + o.itemCount - o.printedCount, 0);
+  const printed = orders.reduce((s, o) => s + o.printedCount, 0);
+  const fromSold = orders.filter((o) => o.status === 'sold').length;
+  const out: ReactNode[] = [];
+  if (orders.every((o) => o.kind === 'stock')) {
+    if (target === 'ready' && unprinted > 0) out.push(`${products(unprinted)} por imprimir ${unprinted === 1 ? 'fica marcado como impresso' : 'ficam marcados como impressos'} e passa${unprinted === 1 ? '' : 'm'} a estar disponíve${unprinted === 1 ? 'l' : 'is'} para encomendas.`);
+    return out;
+  }
+  if ((target === 'ready' || target === 'sold') && unprinted > 0) out.push(`${products(unprinted)} por imprimir ${unprinted === 1 ? 'fica marcado como impresso' : 'ficam marcados como impressos'}.`);
+  if (target === 'pending' && printed > 0) out.push(`${products(printed)} já ${printed === 1 ? 'impresso volta' : 'impressos voltam'} a «por imprimir».`);
+  if (target === 'sold') {
+    out.push(
+      <>
+        Passa{orders.length === 1 ? '' : 'm'} para Vendas (total <b>{formatCents(orders.reduce((s, o) => s + o.totalCents, 0))}</b>).
+      </>,
+    );
+  } else if (fromSold > 0) {
+    out.push(fromSold === orders.length && orders.length === 1 ? 'Sai das Vendas e volta às Encomendas.' : `${fromSold === 1 ? '1 vendida sai' : `${fromSold} vendidas saem`} das Vendas e volta${fromSold === 1 ? '' : 'm'} às Encomendas.`);
+  }
+  return out;
+}
+
+/** Ações de estado/eliminação de uma encomenda, sempre com confirmação. Qualquer estado pode passar a qualquer outro. */
 export function useOrderActions(onDeleted?: () => void) {
   const [target, setTarget] = useState<{ action: Action; order: OrderDto } | null>(null);
   const toast = useToast();
@@ -28,71 +53,89 @@ export function useOrderActions(onDeleted?: () => void) {
   const mutation = useMutation({
     mutationFn: async ({ action, order }: { action: Action; order: OrderDto }) => {
       if (action === 'delete') return api.orders.remove(order.id);
-      return api.orders.setStatus(order.id, config[action].status!);
+      return api.orders.setStatus(order.id, action);
     },
     onSuccess: async (updated, { action, order }) => {
-      toast.success(config[action].done);
+      toast.success(action === 'delete' ? (order.kind === 'stock' ? 'Stock eliminado.' : 'Encomenda eliminada.') : `${nameOf(order)} passou a ${label(action, order.kind)}.`);
       setTarget(null);
       if (action === 'delete') onDeleted?.();
-      await (updated ? apply(updated, order.status) : invalidate());
+      // A eliminada já não existe: não volta a ser pedida
+      await (updated ? apply(updated, order.status) : invalidate(action === 'delete' ? order.id : undefined));
     },
     onError: (e) => toast.error(errorMessage(e)),
   });
 
-  const c = target ? config[target.action] : null;
   const o = target?.order;
-  const body =
-    target && o
-      ? {
-          start: (
-            <>
-              A encomenda <b>{formatOrderNumber(o.number)}</b> de <b>{o.customerName}</b> passa a «Em impressão».
-            </>
-          ),
-          sell: (
-            <>
-              A encomenda <b>{formatOrderNumber(o.number)}</b> de <b>{o.customerName}</b> ({formatCents(o.totalCents)}) foi vendida? Deixa de aparecer em
-              Encomendas e passa para Vendas.
-            </>
-          ),
-          unsell: (
-            <>
-              A encomenda <b>{formatOrderNumber(o.number)}</b> sai das Vendas e volta a Encomendas como «Pronta para venda».
-            </>
-          ),
-          ready: (
-            <>
-              Todos os produtos da encomenda <b>{formatOrderNumber(o.number)}</b> estão impressos. Esta encomenda foi finalizada e está pronta para a venda.
-              Confirmas?
-            </>
-          ),
-          reopen: (
-            <>
-              A encomenda <b>{formatOrderNumber(o.number)}</b> deixa de estar pronta para venda e volta a «Em impressão».
-            </>
-          ),
-          delete: (
-            <>
-              A encomenda <b>{formatOrderNumber(o.number)}</b> de <b>{o.customerName}</b> e os seus produtos serão eliminados. Os produtos do catálogo não são
-              afetados.
-            </>
-          ),
-        }[target.action]
-      : null;
-
+  const action = target?.action;
   const dialog = (
     <ConfirmDialog
       open={!!target}
-      title={c?.title ?? ''}
-      confirmLabel={c?.confirm ?? ''}
-      danger={c?.danger}
+      title={action === 'delete' ? (o?.kind === 'stock' ? 'Eliminar stock?' : 'Eliminar encomenda?') : o?.kind === 'stock' ? 'Mudar o estado do stock?' : 'Mudar o estado da encomenda?'}
+      confirmLabel={action === 'delete' ? 'Eliminar' : action ? `Sim, passar a ${label(action, o?.kind)}` : ''}
+      danger={action === 'delete'}
       busy={mutation.isPending}
       onClose={() => setTarget(null)}
       onConfirm={() => target && mutation.mutate(target)}
     >
-      {body}
+      {o && action === 'delete' && o.kind === 'stock' && (
+        <>
+          O stock <b>{formatOrderNumber(o.number)}</b> e os seus produtos serão eliminados. O filamento gasto volta às bobinas. Os produtos do catálogo não são afetados.
+        </>
+      )}
+      {o && action === 'delete' && o.kind !== 'stock' && (
+        <>
+          A encomenda <b>{formatOrderNumber(o.number)}</b> de <b>{o.customerName}</b> e os seus produtos serão eliminados. Os produtos do catálogo não são
+          afetados.
+        </>
+      )}
+      {o && action && action !== 'delete' && (
+        <Stack spacing={1}>
+          {o.kind === 'stock' ? (
+            <span>
+              Atenção: está a mudar o estado do stock <b>{formatOrderNumber(o.number)}</b> de <b>{label(o.status, 'stock')}</b> para <b>{label(action, 'stock')}</b>. Quer mesmo
+              fazer isso?
+            </span>
+          ) : (
+          <span>
+            Atenção: está a mudar o estado da encomenda <b>{formatOrderNumber(o.number)}</b> de <b>{o.customerName}</b> de <b>{label(o.status)}</b> para{' '}
+            <b>{label(action)}</b>. Quer mesmo fazer isso?
+          </span>
+          )}
+          {statusEffects([o], action).map((e, i) => (
+            <span key={i}>{e}</span>
+          ))}
+        </Stack>
+      )}
     </ConfirmDialog>
   );
 
-  return { ask: (action: Action, order: OrderDto) => setTarget({ action, order }), dialog };
+  return { ask: (a: Action, order: OrderDto) => setTarget({ action: a, order }), dialog };
+}
+
+/** Itens de menu «Passar a …» para todos os estados exceto o atual. */
+export function statusMenuItems(order: OrderDto, pick: (s: OrderStatus) => void) {
+  const list: readonly OrderStatus[] = order.kind === 'stock' ? STOCK_STATUSES : ORDER_STATUSES;
+  return list.filter((s) => s !== order.status).map((s) => (
+    <MenuItem key={s} onClick={() => pick(s)} sx={{ color: orderStatusColors[s].fg }}>
+      {statusIcon(s, order.kind)} Passar a {label(s, order.kind)}
+    </MenuItem>
+  ));
+}
+
+/** Botão «Mudar estado» com a lista dos outros estados (página de detalhe). */
+export function ChangeStatusButton({ order, ask }: { order: OrderDto; ask: (a: Action, o: OrderDto) => void }) {
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  return (
+    <>
+      <Button variant="outlined" endIcon={<KeyboardArrowDownRounded />} aria-haspopup="menu" onClick={(e) => setAnchor(e.currentTarget)}>
+        Mudar estado
+      </Button>
+      <Menu anchorEl={anchor} open={!!anchor} onClose={() => setAnchor(null)} anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }} transformOrigin={{ vertical: 'top', horizontal: 'right' }}>
+        {statusMenuItems(order, (s) => {
+          setAnchor(null);
+          ask(s, order);
+        })}
+      </Menu>
+    </>
+  );
 }

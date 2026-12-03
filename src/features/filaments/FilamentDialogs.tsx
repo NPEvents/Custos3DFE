@@ -28,6 +28,7 @@ import {
   type FilamentDto,
 } from '../../contract';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { FilamentColorPicker } from '../../components/color';
 import { useToast } from '../../components/toast';
@@ -201,6 +202,8 @@ export function FilamentDialog({ open, filament, onClose }: { open: boolean; fil
       }
       if (!(quantity >= 1 && quantity <= 50)) errs.quantity = 'Entre 1 e 50 bobinas.';
     }
+    // O preço não tem valor por omissão: vazio é sempre um erro claro
+    if (!form.pricePerKg.trim()) errs.pricePerKgCents = 'Obrigatório: indique o preço por kg.';
     setErrors(errs);
     if (Object.keys(errs).length === 0) mutation.mutate(b);
   };
@@ -267,7 +270,7 @@ export function FilamentDialog({ open, filament, onClose }: { open: boolean; fil
               slotProps={{ htmlInput: { inputMode: 'numeric', autoComplete: 'off' } }}
             />
           )}
-          <DecimalField label="Preço por kg (€)" placeholder="10,00" {...f('pricePerKg', 'pricePerKgCents')} />
+          <DecimalField label="Preço por kg (€)" placeholder="Ex.: 18,00" {...f('pricePerKg', 'pricePerKgCents', 'Obrigatório.')} />
           <DecimalField label="Fator de eficiência" placeholder="1,1" {...f('efficiencyFactor', 'efficiencyFactor', 'Multiplicador aplicado ao custo (ex.: 1,1)')} />
           <DecimalField
             label="Peso inicial (g)"
@@ -420,7 +423,13 @@ export function StockHistoryDialog({ filament, onClose }: { filament: FilamentDt
                   <Typography sx={{ fontWeight: 500 }}>{MOVEMENT_TYPE_LABELS[m.movementType]}</Typography>
                   {detail && (
                     <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>
-                      {detail}
+                      {m.orderId ? (
+                        <Link to={`/encomendas/${m.orderId}`} onClick={onClose} style={{ color: 'inherit' }}>
+                          {detail}
+                        </Link>
+                      ) : (
+                        detail
+                      )}
                     </Typography>
                   )}
                   <Typography variant="caption">{formatDateTime(m.createdAt)}</Typography>
