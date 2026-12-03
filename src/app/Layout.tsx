@@ -7,6 +7,7 @@ import PercentRounded from '@mui/icons-material/PercentRounded';
 import PaidOutlined from '@mui/icons-material/PaidOutlined';
 import PrintOutlined from '@mui/icons-material/PrintOutlined';
 import ReceiptLongOutlined from '@mui/icons-material/ReceiptLongOutlined';
+import RefreshRounded from '@mui/icons-material/RefreshRounded';
 import ViewInArOutlined from '@mui/icons-material/ViewInArOutlined';
 import {
   Box,
@@ -21,6 +22,7 @@ import {
   useMediaQuery,
   useTheme,
 } from '@mui/material';
+import { useIsFetching, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState, type ReactElement } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { tokens } from '../theme/theme';
@@ -197,6 +199,8 @@ export function Layout() {
   });
   const [mobileOpen, setMobileOpen] = useState(false);
   const crumbs = useCrumbs();
+  const qc = useQueryClient();
+  const fetching = useIsFetching();
   const { pathname } = useLocation();
 
   useEffect(() => {
@@ -276,6 +280,14 @@ export function Layout() {
               ),
             )}
           </Breadcrumbs>
+          <Box sx={{ flex: 1 }} />
+          <Tooltip title="Atualizar dados">
+            <span>
+              <IconButton size="small" aria-label="Atualizar dados" disabled={fetching > 0} onClick={() => void qc.invalidateQueries()}>
+                <RefreshRounded fontSize="small" />
+              </IconButton>
+            </span>
+          </Tooltip>
         </Box>
         <Box component="main" sx={{ flex: 1, px: { xs: 2, sm: 3, md: 5 }, py: { xs: 3, md: 5 }, maxWidth: 1680, width: '100%', mx: 'auto' }}>
           <Outlet />

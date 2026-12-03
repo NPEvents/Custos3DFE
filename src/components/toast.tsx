@@ -23,9 +23,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       <Snackbar
         key={state?.key}
         open={!!state}
-        autoHideDuration={state?.severity === 'error' ? 6000 : 3500}
+        autoHideDuration={state?.severity === 'success' ? 3500 : 7000}
         onClose={(_, reason) => reason !== 'clickaway' && setState(null)}
         anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+        sx={{ bottom: { xs: 96, sm: 96 } }} // acima da barra de ações em massa
       >
         <Alert
           severity={state?.severity ?? 'info'}

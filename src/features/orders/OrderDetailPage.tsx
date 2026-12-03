@@ -2,6 +2,7 @@ import ArrowBackRounded from '@mui/icons-material/ArrowBackRounded';
 import DeleteOutlineRounded from '@mui/icons-material/DeleteOutlineRounded';
 import EditOutlined from '@mui/icons-material/EditOutlined';
 import EuroRounded from '@mui/icons-material/EuroRounded';
+import PrintOutlined from '@mui/icons-material/PrintOutlined';
 import TaskAltRounded from '@mui/icons-material/TaskAltRounded';
 import UndoRounded from '@mui/icons-material/UndoRounded';
 import { Box, Button, Stack, Typography } from '@mui/material';
@@ -44,6 +45,11 @@ export function OrderDetailPage() {
             {!sold && (
               <Button variant="outlined" startIcon={<EditOutlined />} component={Link} to={`/encomendas/${o.id}/editar`}>
                 Editar
+              </Button>
+            )}
+            {o.status === 'pending' && (
+              <Button variant="outlined" startIcon={<PrintOutlined />} onClick={() => ask('start', o)}>
+                Pôr em impressão
               </Button>
             )}
             {o.status !== 'ready' && !sold && allPrinted && (

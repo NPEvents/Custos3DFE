@@ -16,7 +16,7 @@ import { ProductImage } from '../../components/ProductImage';
 import { ProductSearch } from '../../components/ProductSearch';
 import { useToast } from '../../components/toast';
 import { ErrorState, FormField, LoadingState, PageHeader, SectionCard } from '../../components/ui';
-import { useInvalidateOrders, useOrder } from '../../hooks/queries';
+import { useApplyOrder, useInvalidateOrders, useOrder } from '../../hooks/queries';
 import { apiFieldErrors, validate, type FieldErrors } from '../../lib/forms';
 import { centsToInputText, eurosTextToCents, formatCents, formatOrderNumber, todayYmd } from '../../lib/format';
 import { api, errorMessage } from '../../services/api';
@@ -77,6 +77,7 @@ export function OrderFormPage() {
   const navigate = useNavigate();
   const toast = useToast();
   const invalidate = useInvalidateOrders();
+  const apply = useApplyOrder();
   const existing = useOrder(id);
 
   const [customerName, setCustomerName] = useState('');
@@ -84,6 +85,9 @@ export function OrderFormPage() {
   const [orderDate, setOrderDate] = useState(todayYmd());
   const [notes, setNotes] = useState('');
   const [lines, setLines] = useState<Line[]>([]);
+  /** Nº de encomendas iguais a criar (vazio = 1). */
+  const [copies, setCopies] = useState('');
+  const copyCount = isEdit ? 1 : Math.max(1, Number(copies) || 1);
   const [errors, setErrors] = useState<FieldErrors>({});
   const initialized = useRef(false);
 
@@ -141,10 +145,19 @@ export function OrderFormPage() {
   });
 
   const mutation = useMutation({
-    mutationFn: (b: ReturnType<typeof payload>) => (isEdit ? api.orders.update(id!, b) : api.orders.create(b)),
+    mutationFn: async (b: ReturnType<typeof payload>) => {
+      if (isEdit) return api.orders.update(id!, b);
+      return copyCount > 1 ? api.orders.bulkCreate({ order: b, copies: copyCount }) : api.orders.create(b);
+    },
     onSuccess: async (o) => {
+      if ('created' in o) {
+        toast.success(`${o.created} encomendas criadas (${o.labels[0]} a ${o.labels[o.labels.length - 1]}).`);
+        await invalidate();
+        navigate('/encomendas', { replace: true });
+        return;
+      }
       toast.success(isEdit ? 'Encomenda atualizada.' : `Encomenda ${formatOrderNumber(o.number)} criada.`);
-      await invalidate();
+      await apply(o); // sem estado anterior: marca também as listas como desatualizadas
       navigate(`/encomendas/${o.id}`, { replace: true });
     },
     onError: (e) => {
@@ -341,11 +354,11 @@ export function OrderFormPage() {
                         {Number.isNaN(unit) ? '—' : formatCents(q * unit)}
                       </Typography>
                       <Tooltip title="Remover da encomenda">
-                        <span style={{ gridColumn: 'auto', gridRow: '1' }}>
+                        <Box component="span" sx={{ gridColumn: { xs: 3, md: 'auto' }, gridRow: { xs: 1, md: 'auto' } }}>
                           <IconButton aria-label={`Remover ${l.productName}`} disabled={sold} onClick={() => remove(l.key)} sx={{ color: 'text.secondary' }}>
                             <DeleteOutlineRounded fontSize="small" />
                           </IconButton>
-                        </span>
+                        </Box>
                       </Tooltip>
                     </Box>
                   );
@@ -391,8 +404,27 @@ export function OrderFormPage() {
               </Stack>
             </Stack>
           </Card>
-          <Button type="submit" variant="contained" fullWidth size="large" disabled={mutation.isPending || sold} sx={{ mt: 2, minHeight: 48, fontSize: '1rem' }}>
-            {mutation.isPending ? 'A guardar…' : isEdit ? 'Guardar alterações' : 'Criar encomenda'}
+          {!isEdit && (
+            <Card sx={{ mt: 2, p: 2.5 }}>
+              <FormField
+                label="Nº de encomendas iguais"
+                placeholder="1"
+                value={copies}
+                onChange={(e) => setCopies(e.target.value.replace(/\D/g, ''))}
+                error={copyCount > 50}
+                helperText={
+                  copyCount > 50
+                    ? 'Máximo de 50 de cada vez.'
+                    : copyCount > 1
+                      ? `Cria ${copyCount} encomendas separadas, cada uma com o seu número. Total: ${formatCents(totals.total * copyCount)}.`
+                      : 'Para criar várias encomendas iguais de uma vez.'
+                }
+                slotProps={{ htmlInput: { inputMode: 'numeric' } }}
+              />
+            </Card>
+          )}
+          <Button type="submit" variant="contained" fullWidth size="large" disabled={mutation.isPending || sold || copyCount > 50} sx={{ mt: 2, minHeight: 48, fontSize: '1rem' }}>
+            {mutation.isPending ? 'A guardar…' : isEdit ? 'Guardar alterações' : copyCount > 1 ? `Criar ${copyCount} encomendas` : 'Criar encomenda'}
           </Button>
         </Box>
       </Box>

@@ -4,6 +4,7 @@ import EditOutlined from '@mui/icons-material/EditOutlined';
 import EuroRounded from '@mui/icons-material/EuroRounded';
 import KeyboardArrowDownRounded from '@mui/icons-material/KeyboardArrowDownRounded';
 import MoreHorizRounded from '@mui/icons-material/MoreHorizRounded';
+import PrintOutlined from '@mui/icons-material/PrintOutlined';
 import ReceiptLongOutlined from '@mui/icons-material/ReceiptLongOutlined';
 import SearchRounded from '@mui/icons-material/SearchRounded';
 import TaskAltRounded from '@mui/icons-material/TaskAltRounded';
@@ -37,6 +38,7 @@ import {
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ORDER_STATUS_LABELS, type OrderDto, type OrderListQuery, type OrderStatus } from '../../contract';
+import { SelectAllCheckbox, SelectCheckbox, useSelection } from '../../components/bulk';
 import { DateField } from '../../components/DateField';
 import { ContactSourceLabel, OrderStatusChip, orderStatusColors, PrintProgress } from '../../components/orderStatus';
 import { EmptyState, ErrorState, LoadingState, PageHeader } from '../../components/ui';
@@ -45,6 +47,7 @@ import { formatCents, formatOrderNumber, formatYmd } from '../../lib/format';
 import { errorMessage } from '../../services/api';
 import { tokens } from '../../theme/theme';
 import { OrderItemsChecklist } from './OrderItemsChecklist';
+import { OrdersBulkBar } from './OrdersBulkBar';
 import { useOrderActions } from './useOrderActions';
 
 type SortKey = NonNullable<OrderListQuery['sortBy']>;
@@ -78,6 +81,11 @@ function RowActions({ o, ask }: { o: OrderDto; ask: ReturnType<typeof useOrderAc
         <MenuItem onClick={run(() => navigate(`/encomendas/${o.id}/editar`))}>
           <EditOutlined fontSize="small" /> Editar
         </MenuItem>
+        {o.status === 'pending' && (
+          <MenuItem onClick={run(() => ask('start', o))}>
+            <PrintOutlined fontSize="small" /> Pôr em impressão
+          </MenuItem>
+        )}
         {o.status !== 'ready' && allPrinted && (
           <MenuItem onClick={run(() => ask('ready', o))}>
             <TaskAltRounded fontSize="small" /> Marcar como pronta
@@ -134,6 +142,7 @@ export function OrdersPage() {
   }, [searchText]);
 
   const { data, isLoading, isFetching, error, refetch } = useOrders(query);
+  const selection = useSelection((data?.items ?? []).map((o) => o.id));
   const counts = data?.statusCounts;
   const activeTotal = counts ? counts.pending + counts.printing + counts.ready : 0;
   const hasFilters = !!(query.search || query.from || query.to);
@@ -251,7 +260,8 @@ export function OrdersPage() {
               {data.items.map((o) => (
                 <Box key={o.id} sx={{ p: 2 }}>
                   <Stack direction="row" sx={{ justifyContent: 'space-between', gap: 1 }} onClick={() => navigate(`/encomendas/${o.id}`)}>
-                    <Box sx={{ minWidth: 0 }}>
+                    <SelectCheckbox selection={selection} id={o.id} label={`encomenda ${formatOrderNumber(o.number)}`} />
+                    <Box sx={{ minWidth: 0, flex: 1 }}>
                       <Typography sx={{ fontWeight: 600 }} noWrap>
                         {formatOrderNumber(o.number)} · {o.customerName}
                       </Typography>
@@ -278,6 +288,9 @@ export function OrdersPage() {
               <Table aria-label="Lista de encomendas" sx={{ minWidth: 900, '& th, & td': { px: 1.25 } }}>
                 <TableHead>
                   <TableRow>
+                    <TableCell padding="checkbox">
+                      <SelectAllCheckbox selection={selection} label="Selecionar todas as encomendas da página" />
+                    </TableCell>
                     <TableCell sx={{ width: 44 }} />
                     {header('number', 'Nº')}
                     {header('customerName', 'Cliente')}
@@ -293,7 +306,10 @@ export function OrdersPage() {
                     const open = expanded === o.id;
                     return (
                       <Fragment key={o.id}>
-                        <TableRow hover sx={{ cursor: 'pointer', '& > td': { borderBottom: open ? 0 : undefined } }} onClick={() => setExpanded(open ? null : o.id)}>
+                        <TableRow hover selected={selection.has(o.id)} sx={{ cursor: 'pointer', '& > td': { borderBottom: open ? 0 : undefined } }} onClick={() => setExpanded(open ? null : o.id)}>
+                          <TableCell padding="checkbox" onClick={(e) => e.stopPropagation()}>
+                            <SelectCheckbox selection={selection} id={o.id} label={`encomenda ${formatOrderNumber(o.number)}`} />
+                          </TableCell>
                           <TableCell>
                             <IconButton
                               size="small"
@@ -332,7 +348,7 @@ export function OrdersPage() {
                           </TableCell>
                         </TableRow>
                         <TableRow>
-                          <TableCell colSpan={8} sx={{ py: 0, bgcolor: '#fafbfc' }}>
+                          <TableCell colSpan={9} sx={{ py: 0, bgcolor: '#fafbfc' }}>
                             <Collapse in={open} timeout="auto" unmountOnExit>
                               <Box sx={{ py: 1.5, pl: 6, pr: 2 }}>
                                 <OrderItemsChecklist order={o} dense />
@@ -368,6 +384,7 @@ export function OrdersPage() {
           />
         </Card>
       )}
+      <OrdersBulkBar orders={data?.items ?? []} selection={selection} />
       {dialog}
     </>
   );

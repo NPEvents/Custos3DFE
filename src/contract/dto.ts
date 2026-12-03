@@ -238,3 +238,15 @@ export interface CatalogProductDto {
   spoolName: string;
   spoolColorHex: string | null;
 }
+
+/** Resultado de uma operação em massa: os registos não elegíveis são ignorados, com o motivo. */
+export interface BulkResultDto {
+  updated: number;
+  skipped: Array<{ id: string; label: string; reason: string }>;
+}
+
+export interface BulkCreatedDto {
+  created: number;
+  /** Nomes/números criados, por ordem. */
+  labels: string[];
+}

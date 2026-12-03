@@ -4,12 +4,13 @@ import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { useToast } from '../../components/toast';
 import type { OrderDto, OrderStatus } from '../../contract';
 import { formatCents, formatOrderNumber } from '../../lib/format';
-import { useInvalidateOrders } from '../../hooks/queries';
+import { useApplyOrder, useInvalidateOrders } from '../../hooks/queries';
 import { api, errorMessage } from '../../services/api';
 
-type Action = 'sell' | 'unsell' | 'ready' | 'reopen' | 'delete';
+type Action = 'start' | 'sell' | 'unsell' | 'ready' | 'reopen' | 'delete';
 
 const config: Record<Action, { title: string; confirm: string; danger?: boolean; done: string; status?: OrderStatus }> = {
+  start: { title: 'Pôr em impressão?', confirm: 'Sim, está a imprimir', done: 'Encomenda em impressão.', status: 'printing' },
   sell: { title: 'Marcar como vendida?', confirm: 'Sim, foi vendida', done: 'Venda registada. A encomenda passou para Vendas.', status: 'sold' },
   unsell: { title: 'Anular a venda?', confirm: 'Anular venda', danger: true, done: 'Venda anulada. A encomenda voltou a «Pronta para venda».', status: 'ready' },
   ready: { title: 'Marcar como pronta para venda?', confirm: 'Sim, está pronta', done: 'Encomenda pronta para venda.', status: 'ready' },
@@ -22,17 +23,18 @@ export function useOrderActions(onDeleted?: () => void) {
   const [target, setTarget] = useState<{ action: Action; order: OrderDto } | null>(null);
   const toast = useToast();
   const invalidate = useInvalidateOrders();
+  const apply = useApplyOrder();
 
   const mutation = useMutation({
     mutationFn: async ({ action, order }: { action: Action; order: OrderDto }) => {
       if (action === 'delete') return api.orders.remove(order.id);
       return api.orders.setStatus(order.id, config[action].status!);
     },
-    onSuccess: async (_, { action }) => {
+    onSuccess: async (updated, { action, order }) => {
       toast.success(config[action].done);
       setTarget(null);
       if (action === 'delete') onDeleted?.();
-      await invalidate();
+      await (updated ? apply(updated, order.status) : invalidate());
     },
     onError: (e) => toast.error(errorMessage(e)),
   });
@@ -42,6 +44,11 @@ export function useOrderActions(onDeleted?: () => void) {
   const body =
     target && o
       ? {
+          start: (
+            <>
+              A encomenda <b>{formatOrderNumber(o.number)}</b> de <b>{o.customerName}</b> passa a «Em impressão».
+            </>
+          ),
           sell: (
             <>
               A encomenda <b>{formatOrderNumber(o.number)}</b> de <b>{o.customerName}</b> ({formatCents(o.totalCents)}) foi vendida? Deixa de aparecer em

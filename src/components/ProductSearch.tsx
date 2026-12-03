@@ -30,7 +30,7 @@ export function ProductSearch({
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
-    const t = setTimeout(() => setSearch(input.trim()), 200);
+    const t = setTimeout(() => setSearch(input.trim()), 300);
     return () => clearTimeout(t);
   }, [input]);
 
@@ -38,7 +38,7 @@ export function ProductSearch({
     queryKey: ['catalog', search, limit],
     queryFn: ({ signal }) => api.catalog(search, limit, signal),
     enabled: open,
-    staleTime: 30_000,
+    staleTime: 5 * 60_000,
   });
   const options = data ?? [];
 

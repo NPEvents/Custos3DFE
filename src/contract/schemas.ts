@@ -296,3 +296,78 @@ export const salesQuerySchema = z.object({
 });
 export type SalesQuery = z.input<typeof salesQuerySchema>;
 export type SalesParams = z.output<typeof salesQuerySchema>;
+
+// ---------------------------------------------------------------------------
+// Operações em massa (um pedido e um nº fixo de queries, seja qual for a quantidade)
+// ---------------------------------------------------------------------------
+
+export const BULK_MAX = 200;
+
+const bulkIds = z
+  .array(z.uuid('Identificador inválido.'))
+  .min(1, 'Selecione pelo menos um registo.')
+  .max(BULK_MAX, `Máximo de ${BULK_MAX} registos de cada vez.`)
+  .transform((ids) => [...new Set(ids)]);
+
+const atLeastOneChange = (v: Record<string, unknown>) => Object.values(v).some((x) => x !== undefined);
+const NO_CHANGES = 'Indique pelo menos uma alteração.';
+
+export const bulkIdsSchema = z.object({ ids: bulkIds });
+
+export const orderBulkCreateSchema = z.object({
+  order: orderInputSchema,
+  /** Nº de encomendas iguais a criar (cada uma com o seu número). */
+  copies: z.number().int('Número inteiro.').min(1, 'Mínimo 1.').max(50, 'Máximo de 50 encomendas iguais de cada vez.'),
+});
+export type OrderBulkCreateInput = z.input<typeof orderBulkCreateSchema>;
+
+export const orderBulkStatusSchema = z.object({ ids: bulkIds, status: z.enum(ORDER_STATUSES, { error: 'Estado inválido.' }) });
+
+export const orderBulkUpdateSchema = z.object({
+  ids: bulkIds,
+  changes: z
+    .object({
+      contactSource: z.enum(CONTACT_SOURCES).optional(),
+      orderDate: z.iso.date('Data inválida.').optional(),
+      notes: z.string().trim().max(2000).optional(),
+    })
+    .refine(atLeastOneChange, NO_CHANGES),
+});
+export type OrderBulkChanges = z.input<typeof orderBulkUpdateSchema>['changes'];
+
+export const productBulkStatusSchema = z.object({ ids: bulkIds, status: z.enum(PRINT_STATUSES, { error: 'Estado inválido.' }) });
+
+export const productBulkUpdateSchema = z.object({
+  ids: bulkIds,
+  changes: z.object({ actualSalePriceCents: money('O preço de venda') }),
+});
+
+export const filamentBulkCreateSchema = z.object({
+  items: z
+    .array(
+      filamentCreateSchema.extend({
+        /** Nº de bobinas iguais. Com mais de uma, o nome recebe « — Bobina N». */
+        quantity: z.number({ error: 'Quantidade inválida.' }).int('Quantidade inteira.').min(1, 'Mínimo 1.').max(50, 'Máximo 50.').default(1),
+      }),
+    )
+    .min(1, 'Adicione pelo menos uma cor.')
+    .max(50, 'Máximo de 50 linhas.')
+    .refine((items) => items.reduce((s, i) => s + i.quantity, 0) <= BULK_MAX, `Máximo de ${BULK_MAX} bobinas de cada vez.`),
+});
+export type FilamentBulkCreateInput = z.input<typeof filamentBulkCreateSchema>;
+
+export const filamentBulkUpdateSchema = z.object({
+  ids: bulkIds,
+  changes: z
+    .object({
+      pricePerKgCents: filamentBase.pricePerKgCents.optional(),
+      efficiencyFactor: filamentBase.efficiencyFactor.optional(),
+      lowStockThresholdGrams: grams('O aviso de stock baixo').pipe(z.number().min(0, 'O aviso de stock baixo não pode ser negativo.')).optional(),
+      isActive: z.boolean().optional(),
+    })
+    .refine(atLeastOneChange, NO_CHANGES),
+});
+export type FilamentBulkChanges = z.input<typeof filamentBulkUpdateSchema>['changes'];
+
+/** O mesmo movimento manual aplicado a várias bobinas. */
+export const bulkStockMovementSchema = z.object({ ids: bulkIds, movement: stockMovementInputSchema });

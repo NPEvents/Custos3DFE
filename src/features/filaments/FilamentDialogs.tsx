@@ -33,7 +33,7 @@ import { centsToInputText, decimalOr, eurosTextToCents, formatDateTime, formatGr
 import { api, errorMessage } from '../../services/api';
 import { tokens } from '../../theme/theme';
 
-function DialogShell({
+export function DialogShell({
   open,
   onClose,
   title,
@@ -235,7 +235,7 @@ export function FilamentDialog({ open, filament, onClose }: { open: boolean; fil
 // Movimento manual de stock
 // ---------------------------------------------------------------------------
 
-const movementOptions = [
+export const movementOptions = [
   { value: 'in', label: 'Entrada de stock', type: 'manual_in' as const, sign: 1 },
   { value: 'remove', label: 'Ajuste — retirar stock', type: 'manual_adjustment' as const, sign: -1 },
   { value: 'add', label: 'Ajuste — adicionar stock', type: 'manual_adjustment' as const, sign: 1 },

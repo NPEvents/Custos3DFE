@@ -5,11 +5,13 @@ import LayersOutlined from '@mui/icons-material/LayersOutlined';
 import MoreHorizRounded from '@mui/icons-material/MoreHorizRounded';
 import PowerSettingsNewRounded from '@mui/icons-material/PowerSettingsNewRounded';
 import SearchRounded from '@mui/icons-material/SearchRounded';
+import ShoppingCartOutlined from '@mui/icons-material/ShoppingCartOutlined';
 import SwapVertRounded from '@mui/icons-material/SwapVertRounded';
 import { Box, Button, Card, Divider, IconButton, InputAdornment, Menu, MenuItem, Stack, TextField, Typography } from '@mui/material';
 import type { FilamentDto, StockStatus } from '../../contract';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
+import { SelectAllCheckbox, SelectCheckbox, useSelection, type Selection } from '../../components/bulk';
 import { ColorDot } from '../../components/color';
 import { StockBar, StockStatusChip } from '../../components/status';
 import { useToast } from '../../components/toast';
@@ -18,14 +20,17 @@ import { keys, useFilaments } from '../../hooks/queries';
 import { formatCents, formatFactor, formatGrams } from '../../lib/format';
 import { api, errorMessage } from '../../services/api';
 import { FilamentDialog, StockHistoryDialog, StockMovementDialog } from './FilamentDialogs';
+import { FilamentPurchaseDialog, FilamentsBulkBar } from './FilamentsBulk';
 
 function SpoolCard({
   s,
+  selection,
   onEdit,
   onMovement,
   onHistory,
 }: {
   s: FilamentDto;
+  selection: Selection;
   onEdit: () => void;
   onMovement: () => void;
   onHistory: () => void;
@@ -50,9 +55,12 @@ function SpoolCard({
   const subtitle = [s.materialType, s.color, s.brand].filter(Boolean).join(' · ');
 
   return (
-    <Card sx={{ p: 2.5, opacity: s.isActive ? 1 : 0.65 }}>
+    <Card sx={{ p: 2.5, opacity: s.isActive ? 1 : 0.65, ...(selection.has(s.id) && { borderColor: 'primary.main', boxShadow: (t) => `0 0 0 1px ${t.palette.primary.main}` }) }}>
       <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
         <Stack direction="row" spacing={1.25} sx={{ minWidth: 0, alignItems: 'center' }}>
+          <Box sx={{ ml: -1, mr: -1 }}>
+            <SelectCheckbox selection={selection} id={s.id} label={s.name} />
+          </Box>
           <ColorDot hex={s.colorHex} size={22} title={s.color ?? undefined} />
           <Box sx={{ minWidth: 0 }}>
           <Typography sx={{ fontWeight: 600 }} noWrap>
@@ -136,6 +144,8 @@ export function FilamentsPage() {
   }, [data, search, material, stock]);
 
   const create = () => setEditing({ open: true, filament: null });
+  const [purchase, setPurchase] = useState(false);
+  const selection = useSelection(filtered.map((f) => f.id));
 
   return (
     <>
@@ -143,9 +153,14 @@ export function FilamentsPage() {
         title="Filamentos"
         subtitle="Cada bobina é um registo individual com o seu próprio stock em gramas."
         actions={
-          <Button variant="contained" startIcon={<AddRounded />} onClick={create}>
-            Nova bobina
-          </Button>
+          <>
+            <Button variant="outlined" startIcon={<ShoppingCartOutlined />} onClick={() => setPurchase(true)}>
+              Registar compra
+            </Button>
+            <Button variant="contained" startIcon={<AddRounded />} onClick={create}>
+              Nova bobina
+            </Button>
+          </>
         }
       />
       {isLoading && <LoadingState />}
@@ -200,6 +215,14 @@ export function FilamentsPage() {
               </TextField>
             </Stack>
           </Card>
+          {filtered.length > 0 && (
+            <Stack direction="row" sx={{ alignItems: 'center', mb: 1, ml: -0.5 }}>
+              <SelectAllCheckbox selection={selection} label="Selecionar todas as bobinas visíveis" />
+              <Typography variant="body2" color="text.secondary">
+                Selecionar todas ({filtered.length})
+              </Typography>
+            </Stack>
+          )}
           {filtered.length === 0 ? (
             <Typography color="text.secondary" sx={{ py: 4, textAlign: 'center' }}>
               Nenhuma bobina corresponde aos filtros.
@@ -210,6 +233,7 @@ export function FilamentsPage() {
                 <SpoolCard
                   key={s.id}
                   s={s}
+                  selection={selection}
                   onEdit={() => setEditing({ open: true, filament: s })}
                   onMovement={() => setMovementFor(s)}
                   onHistory={() => setHistoryFor(s)}
@@ -221,6 +245,8 @@ export function FilamentsPage() {
       )}
       <FilamentDialog open={editing.open} filament={editing.filament} onClose={() => setEditing((e) => ({ ...e, open: false }))} />
       <StockMovementDialog filament={movementFor} onClose={() => setMovementFor(null)} />
+      <FilamentPurchaseDialog open={purchase} onClose={() => setPurchase(false)} />
+      <FilamentsBulkBar filaments={data ?? []} selection={selection} />
       <StockHistoryDialog filament={historyFor} onClose={() => setHistoryFor(null)} />
     </>
   );

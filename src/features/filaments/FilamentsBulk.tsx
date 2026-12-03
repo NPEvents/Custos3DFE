@@ -1,0 +1,304 @@
+import AddRounded from '@mui/icons-material/AddRounded';
+import DeleteOutlineRounded from '@mui/icons-material/DeleteOutlineRounded';
+import EditOutlined from '@mui/icons-material/EditOutlined';
+import PowerSettingsNewRounded from '@mui/icons-material/PowerSettingsNewRounded';
+import SwapVertRounded from '@mui/icons-material/SwapVertRounded';
+import { Box, Button, ButtonBase, IconButton, MenuItem, Popover, Stack, TextField, Typography } from '@mui/material';
+import { useMutation } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
+import { BulkBar, BulkButton, useBulk, type Selection } from '../../components/bulk';
+import { ColorDot, ColorPicker, FILAMENT_COLORS } from '../../components/color';
+import { useToast } from '../../components/toast';
+import { DecimalField, FormField } from '../../components/ui';
+import { filamentBulkCreateSchema, filamentBulkUpdateSchema, stockMovementInputSchema, type FilamentBulkChanges, type FilamentDto } from '../../contract';
+import { useInvalidateFilaments } from '../../hooks/queries';
+import { numOrNaN, validate, type FieldErrors } from '../../lib/forms';
+import { decimalOr, eurosTextToCents, parseDecimal } from '../../lib/format';
+import { api, errorMessage } from '../../services/api';
+import { tokens } from '../../theme/theme';
+import { DialogShell, movementOptions } from './FilamentDialogs';
+
+const count = (n: number) => (n === 1 ? '1 bobina' : `${n} bobinas`);
+
+// ---------------------------------------------------------------------------
+// Registar uma compra: várias cores e quantidades de uma vez
+// ---------------------------------------------------------------------------
+
+interface Line {
+  key: number;
+  color: string;
+  colorHex: string | null;
+  quantity: string;
+}
+let seq = 0;
+const newLine = (): Line => ({ key: ++seq, color: '', colorHex: null, quantity: '' });
+
+export function FilamentPurchaseDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const blank = { brand: '', materialType: '', price: '', factor: '', weight: '', threshold: '' };
+  const [f, setF] = useState(blank);
+  const [lines, setLines] = useState<Line[]>([newLine()]);
+  const [errors, setErrors] = useState<FieldErrors>({});
+  const [picking, setPicking] = useState<{ key: number; anchor: HTMLElement } | null>(null);
+  const toast = useToast();
+  const refresh = useInvalidateFilaments();
+
+  useEffect(() => {
+    if (!open) return;
+    setF(blank);
+    setLines([newLine()]);
+    setErrors({});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  const qty = (l: Line) => decimalOr(l.quantity, 1);
+  const nameOf = (l: Line) => [f.materialType.trim(), l.color.trim()].filter(Boolean).join(' ');
+  const total = lines.reduce((s, l) => s + (qty(l) || 0), 0);
+  const patch = (key: number, p: Partial<Line>) => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...p } : l)));
+  const picked = lines.find((l) => l.key === picking?.key);
+
+  const mutation = useMutation({
+    mutationFn: api.filaments.bulkCreate,
+    onSuccess: async (r) => {
+      toast.success(`${count(r.created)} ${r.created === 1 ? 'criada' : 'criadas'}.`);
+      onClose();
+      await refresh();
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const body = {
+      items: lines.map((l) => ({
+        name: nameOf(l),
+        brand: f.brand || null,
+        materialType: f.materialType || null,
+        color: l.color || null,
+        colorHex: l.colorHex,
+        pricePerKgCents: numOrNaN(eurosTextToCents(f.price)),
+        efficiencyFactor: decimalOr(f.factor, 1.1),
+        initialWeightGrams: decimalOr(f.weight, 1000),
+        lowStockThresholdGrams: decimalOr(f.threshold, 100),
+        quantity: qty(l),
+      })),
+    };
+    const r = filamentBulkCreateSchema.safeParse(body);
+    const errs: FieldErrors = {};
+    // Os campos comuns repetem-se em todas as linhas: basta mostrar o primeiro erro de cada.
+    for (const i of r.error?.issues ?? []) {
+      const field = String(i.path[2] ?? 'items');
+      errs[field === 'name' || field === 'color' ? 'lines' : field] ??= field === 'name' ? 'Indique o material ou a cor de cada linha.' : i.message;
+    }
+    setErrors(errs);
+    if (r.success) mutation.mutate(body);
+  };
+
+  const field = (k: keyof typeof f, apiKey: string) => ({
+    value: f[k],
+    onChange: (e: React.ChangeEvent<HTMLInputElement>) => setF((s) => ({ ...s, [k]: e.target.value })),
+    error: !!errors[apiKey],
+    helperText: errors[apiKey],
+  });
+  const lineError = errors.lines ?? errors.quantity ?? errors.items;
+
+  return (
+    <DialogShell
+      open={open}
+      onClose={onClose}
+      busy={mutation.isPending}
+      onSubmit={submit}
+      title="Registar compra de filamentos"
+      subtitle="Cria várias bobinas de uma vez, da mesma cor ou de cores diferentes."
+      actions={
+        <>
+          <Button variant="outlined" onClick={onClose} disabled={mutation.isPending}>
+            Cancelar
+          </Button>
+          <Button type="submit" variant="contained" disabled={mutation.isPending}>
+            {mutation.isPending ? 'A criar…' : `Criar ${count(total)}`}
+          </Button>
+        </>
+      }
+    >
+      <Stack spacing={3}>
+        <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr 1fr' } }}>
+          <FormField label="Material" placeholder="PLA, PETG…" autoFocus {...field('materialType', 'materialType')} />
+          <FormField label="Marca (opcional)" placeholder="Ex.: Prusament" {...field('brand', 'brand')} />
+          <DecimalField label="Preço por kg (€)" placeholder="10,00" {...field('price', 'pricePerKgCents')} />
+          <DecimalField label="Peso por bobina (g)" placeholder="1000" {...field('weight', 'initialWeightGrams')} />
+          <DecimalField label="Fator de eficiência" placeholder="1,1" {...field('factor', 'efficiencyFactor')} />
+          <DecimalField label="Aviso stock baixo (g)" placeholder="100" {...field('threshold', 'lowStockThresholdGrams')} />
+        </Box>
+
+        <Box>
+          <Typography variant="body2" sx={{ fontWeight: 600, mb: 1 }}>
+            Cores e quantidades
+          </Typography>
+          <Stack spacing={1}>
+            {lines.map((l, i) => (
+              <Stack key={l.key} direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+                <ButtonBase
+                  aria-label={`Escolher a cor da linha ${i + 1}`}
+                  onClick={(e) => setPicking({ key: l.key, anchor: e.currentTarget })}
+                  sx={{ width: 45, height: 45, flexShrink: 0, borderRadius: 2, border: `1px solid ${tokens.border}`, bgcolor: 'background.paper' }}
+                >
+                  <ColorDot hex={l.colorHex} size={24} />
+                </ButtonBase>
+                <TextField
+                  size="small"
+                  fullWidth
+                  placeholder="Nome da cor (ex.: Preto)"
+                  value={l.color}
+                  onChange={(e) => patch(l.key, { color: e.target.value })}
+                  slotProps={{ htmlInput: { 'aria-label': `Nome da cor da linha ${i + 1}` } }}
+                />
+                <TextField
+                  size="small"
+                  placeholder="1"
+                  value={l.quantity}
+                  onChange={(e) => patch(l.key, { quantity: e.target.value.replace(/\D/g, '') })}
+                  slotProps={{ htmlInput: { inputMode: 'numeric', 'aria-label': `Quantidade da linha ${i + 1}`, style: { textAlign: 'center' } } }}
+                  sx={{ width: 76, flexShrink: 0 }}
+                />
+                <IconButton aria-label={`Remover a linha ${i + 1}`} disabled={lines.length === 1} onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))}>
+                  <DeleteOutlineRounded fontSize="small" />
+                </IconButton>
+              </Stack>
+            ))}
+          </Stack>
+          {lineError && (
+            <Typography variant="caption" color="error" component="p" sx={{ mt: 1 }}>
+              {lineError}
+            </Typography>
+          )}
+          <Button size="small" variant="outlined" startIcon={<AddRounded />} sx={{ mt: 1.5 }} onClick={() => setLines((ls) => [...ls, newLine()])}>
+            Adicionar cor
+          </Button>
+          <Typography variant="caption" component="p" sx={{ mt: 1.5 }}>
+            O nome é «material + cor». Com mais de uma bobina da mesma cor, são numeradas («PLA Preto — Bobina 1», «— Bobina 2»…), continuando a numeração existente.
+          </Typography>
+        </Box>
+      </Stack>
+
+      <Popover open={!!picking} anchorEl={picking?.anchor ?? null} onClose={() => setPicking(null)} anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }} slotProps={{ paper: { sx: { p: 2, width: 340, borderRadius: 3 } } }}>
+        {picked && (
+          <ColorPicker
+            value={picked.colorHex}
+            onChange={(colorHex) => patch(picked.key, { colorHex })}
+            onPickName={(name) => (!picked.color || FILAMENT_COLORS.some((c) => c.name === picked.color)) && patch(picked.key, { color: name })}
+          />
+        )}
+      </Popover>
+    </DialogShell>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Ações sobre as bobinas selecionadas
+// ---------------------------------------------------------------------------
+
+export function FilamentsBulkBar({ filaments, selection }: { filaments: FilamentDto[]; selection: Selection }) {
+  const [dialog, setDialog] = useState<'movement' | 'edit' | null>(null);
+  const [edit, setEdit] = useState({ price: '', factor: '', threshold: '' });
+  const [move, setMove] = useState({ kind: 'in', qty: '', reason: '' });
+  const [errors, setErrors] = useState<FieldErrors>({});
+  const bulk = useBulk(selection, useInvalidateFilaments(), () => setDialog(null));
+  const selected = filaments.filter((f) => selection.has(f.id));
+  const close = () => setDialog(null);
+  const setActive = (isActive: boolean) =>
+    bulk.mutate({ run: (ids) => api.filaments.bulkUpdate(ids, { isActive }), done: (n) => `${count(n)} ${isActive ? 'ativada' : 'desativada'}${n === 1 ? '' : 's'}.` });
+
+  const submitEdit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const num = (s: string) => parseDecimal(s) ?? undefined;
+    const changes: FilamentBulkChanges = {
+      pricePerKgCents: eurosTextToCents(edit.price) ?? undefined,
+      efficiencyFactor: num(edit.factor),
+      lowStockThresholdGrams: num(edit.threshold),
+    };
+    const r = filamentBulkUpdateSchema.shape.changes.safeParse(changes);
+    setErrors(Object.fromEntries((r.error?.issues ?? []).map((i) => [String(i.path[0] ?? '_'), i.message])));
+    if (r.success) bulk.mutate({ run: (ids) => api.filaments.bulkUpdate(ids, changes), done: (n) => `${count(n)} ${n === 1 ? 'alterada' : 'alteradas'}.` });
+  };
+
+  const submitMove = (e: React.FormEvent) => {
+    e.preventDefault();
+    const opt = movementOptions.find((o) => o.value === move.kind)!;
+    const n = numOrNaN(parseDecimal(move.qty));
+    const movement = { movementType: opt.type, quantityGrams: n * opt.sign, reason: move.reason };
+    const { errors: errs } = validate(stockMovementInputSchema, movement);
+    if (!(n > 0)) errs.quantityGrams = 'Indique uma quantidade positiva em gramas.';
+    setErrors(errs);
+    if (Object.keys(errs).length === 0) bulk.mutate({ run: (ids) => api.filaments.bulkMovement(ids, movement), done: (k) => `Movimento registado em ${count(k)}.` });
+  };
+
+  const actions = (label: string) => (
+    <>
+      <Button variant="outlined" onClick={close} disabled={bulk.isPending}>
+        Cancelar
+      </Button>
+      <Button type="submit" variant="contained" disabled={bulk.isPending}>
+        {bulk.isPending ? 'A processar…' : label}
+      </Button>
+    </>
+  );
+
+  return (
+    <>
+      <BulkBar selection={selection} noun={['bobina', 'bobinas']}>
+        <BulkButton
+          startIcon={<SwapVertRounded />}
+          onClick={() => {
+            setMove({ kind: 'in', qty: '', reason: '' });
+            setErrors({});
+            setDialog('movement');
+          }}
+        >
+          Movimento de stock
+        </BulkButton>
+        <BulkButton
+          startIcon={<EditOutlined />}
+          onClick={() => {
+            setEdit({ price: '', factor: '', threshold: '' });
+            setErrors({});
+            setDialog('edit');
+          }}
+        >
+          Editar
+        </BulkButton>
+        {selected.some((f) => !f.isActive) && (
+          <BulkButton startIcon={<PowerSettingsNewRounded />} disabled={bulk.isPending} onClick={() => setActive(true)}>
+            Ativar
+          </BulkButton>
+        )}
+        {selected.some((f) => f.isActive) && (
+          <BulkButton startIcon={<PowerSettingsNewRounded />} disabled={bulk.isPending} onClick={() => setActive(false)}>
+            Desativar
+          </BulkButton>
+        )}
+      </BulkBar>
+
+      <DialogShell open={dialog === 'movement'} onClose={close} busy={bulk.isPending} onSubmit={submitMove} maxWidth="xs" title="Movimento de stock" subtitle={`O mesmo movimento em ${count(selected.length)}.`} actions={actions('Registar movimento')}>
+        <Stack spacing={2.5}>
+          <FormField label="Tipo de movimento" select value={move.kind} onChange={(e) => setMove((m) => ({ ...m, kind: e.target.value }))}>
+            {movementOptions.map((o) => (
+              <MenuItem key={o.value} value={o.value}>
+                {o.label}
+              </MenuItem>
+            ))}
+          </FormField>
+          <DecimalField label="Quantidade por bobina (g)" placeholder="0" value={move.qty} onChange={(e) => setMove((m) => ({ ...m, qty: e.target.value }))} error={!!errors.quantityGrams} helperText={errors.quantityGrams} />
+          <FormField label="Motivo" placeholder="Ex.: acerto de inventário" value={move.reason} onChange={(e) => setMove((m) => ({ ...m, reason: e.target.value }))} error={!!errors.reason} helperText={errors.reason} />
+        </Stack>
+      </DialogShell>
+
+      <DialogShell open={dialog === 'edit'} onClose={close} busy={bulk.isPending} onSubmit={submitEdit} maxWidth="xs" title={`Editar ${count(selected.length)}`} subtitle="Só são alterados os campos que preencher. Os produtos já registados mantêm os seus valores." actions={actions('Guardar')}>
+        <Stack spacing={2.5}>
+          <DecimalField label="Preço por kg (€)" placeholder="Não alterar" value={edit.price} onChange={(e) => setEdit((s) => ({ ...s, price: e.target.value }))} error={!!errors.pricePerKgCents} helperText={errors.pricePerKgCents} />
+          <DecimalField label="Fator de eficiência" placeholder="Não alterar" value={edit.factor} onChange={(e) => setEdit((s) => ({ ...s, factor: e.target.value }))} error={!!errors.efficiencyFactor} helperText={errors.efficiencyFactor} />
+          <DecimalField label="Aviso de stock baixo (g)" placeholder="Não alterar" value={edit.threshold} onChange={(e) => setEdit((s) => ({ ...s, threshold: e.target.value }))} error={!!errors.lowStockThresholdGrams} helperText={errors.lowStockThresholdGrams ?? errors._} />
+        </Stack>
+      </DialogShell>
+    </>
+  );
+}

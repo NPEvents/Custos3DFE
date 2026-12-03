@@ -6,7 +6,7 @@ import { ProductImage } from '../../components/ProductImage';
 import { useToast } from '../../components/toast';
 import { formatOrderNumber, formatCents, formatDateTime } from '../../lib/format';
 import type { OrderDto, OrderItemDto } from '../../contract';
-import { useInvalidateOrders } from '../../hooks/queries';
+import { useApplyOrder } from '../../hooks/queries';
 import { api, errorMessage } from '../../services/api';
 import { tokens } from '../../theme/theme';
 
@@ -18,7 +18,7 @@ import { tokens } from '../../theme/theme';
  */
 export function OrderItemsChecklist({ order, dense }: { order: OrderDto; dense?: boolean }) {
   const toast = useToast();
-  const invalidate = useInvalidateOrders();
+  const apply = useApplyOrder();
   const [pending, setPending] = useState<{ item: OrderItemDto; printed: boolean } | null>(null);
   const [finishFor, setFinishFor] = useState<OrderDto | null>(null);
   const locked = order.status === 'sold';
@@ -27,7 +27,7 @@ export function OrderItemsChecklist({ order, dense }: { order: OrderDto; dense?:
     mutationFn: ({ item, printed }: { item: OrderItemDto; printed: boolean }) => api.orders.setItemPrinted(order.id, item.id, printed),
     onSuccess: async (updated, { printed }) => {
       setPending(null);
-      await invalidate();
+      await apply(updated, order.status);
       if (printed && updated.itemCount > 0 && updated.printedCount === updated.itemCount && updated.status !== 'ready') {
         setFinishFor(updated);
       } else {
@@ -39,10 +39,10 @@ export function OrderItemsChecklist({ order, dense }: { order: OrderDto; dense?:
 
   const finish = useMutation({
     mutationFn: (id: string) => api.orders.setStatus(id, 'ready'),
-    onSuccess: async () => {
+    onSuccess: async (updated) => {
       setFinishFor(null);
       toast.success('Encomenda pronta para venda.');
-      await invalidate();
+      await apply(updated, order.status);
     },
     onError: (e) => toast.error(errorMessage(e)),
   });

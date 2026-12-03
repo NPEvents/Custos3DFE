@@ -1,4 +1,4 @@
-import type { OrderListQuery, OrderStatus, PrintStatus, ProductListQuery, SalesQuery } from '../contract';
+import type { OrderDto, OrderListDto, OrderListQuery, PrintStatus, ProductDto, ProductListDto, ProductListQuery, SalesQuery } from '../contract';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../services/api';
 
@@ -31,23 +31,48 @@ export const useProduct = (id: string | undefined) =>
 export const useCalcHistory = (id: string | undefined) =>
   useQuery({ queryKey: keys.history(id ?? ''), queryFn: () => api.products.history(id!), enabled: !!id });
 
+/**
+ * Regra para poupar operações da base de dados: quando a API já devolve o registo alterado,
+ * atualiza-se a cache com ele em vez de voltar a pedir as listas. `refetchType: 'none'` marca os
+ * dados como antigos sem os pedir; só são pedidos quando o ecrã que os usa for aberto.
+ */
+
 /** Invalida tudo o que depende de produtos/stock. */
 export function useInvalidateAll() {
   const qc = useQueryClient();
-  return () =>
-    Promise.all([
-      qc.invalidateQueries({ queryKey: keys.products }),
-      qc.invalidateQueries({ queryKey: keys.filaments }),
-      qc.invalidateQueries({ queryKey: keys.dashboard }),
-      qc.invalidateQueries({ queryKey: keys.printers }),
-    ]);
+  return (refetchType: 'active' | 'none' = 'active') =>
+    Promise.all([keys.products, keys.filaments, keys.dashboard, keys.printers, ['catalog']].map((queryKey) => qc.invalidateQueries({ queryKey, refetchType })));
+}
+
+/** Alterações de produtos que não mexem no stock (estado, preço). */
+export function useInvalidateProducts() {
+  const qc = useQueryClient();
+  return () => Promise.all([keys.products, keys.dashboard, ['catalog']].map((queryKey) => qc.invalidateQueries({ queryKey })));
+}
+
+export function useInvalidateFilaments() {
+  const qc = useQueryClient();
+  return () => Promise.all([keys.filaments, keys.dashboard].map((queryKey) => qc.invalidateQueries({ queryKey })));
+}
+
+/** Coloca na cache o produto devolvido pela API (detalhe e listas). */
+export function useApplyProduct() {
+  const qc = useQueryClient();
+  return (p: ProductDto) => {
+    qc.setQueryData(keys.product(p.id), p);
+    qc.setQueriesData<ProductListDto>({ queryKey: ['products', 'list'] }, (d) => d && { ...d, items: d.items.map((i) => (i.id === p.id ? p : i)) });
+  };
 }
 
 export function useSetPrintStatus() {
-  const invalidate = useInvalidateAll();
+  const qc = useQueryClient();
+  const apply = useApplyProduct();
   return useMutation({
     mutationFn: ({ id, status }: { id: string; status: PrintStatus }) => api.products.setStatus(id, status),
-    onSuccess: () => invalidate(),
+    onSuccess: async (p) => {
+      await Promise.all([['products', 'list'], keys.dashboard].map((queryKey) => qc.invalidateQueries({ queryKey, refetchType: 'none' })));
+      apply(p);
+    },
   });
 }
 
@@ -64,10 +89,17 @@ export function useInvalidateOrders() {
   return () => qc.invalidateQueries({ queryKey: keys.orders });
 }
 
-export function useSetOrderStatus() {
-  const invalidate = useInvalidateOrders();
-  return useMutation({
-    mutationFn: ({ id, status }: { id: string; status: OrderStatus }) => api.orders.setStatus(id, status),
-    onSuccess: () => invalidate(),
-  });
+/**
+ * Coloca na cache a encomenda devolvida pela API. As listas só são pedidas de novo se o estado
+ * mudou (contadores e filtros); marcar uma peça como impressa não custa nenhuma leitura extra.
+ */
+export function useApplyOrder() {
+  const qc = useQueryClient();
+  return async (o: OrderDto, previousStatus?: OrderDto['status']) => {
+    qc.setQueryData(keys.order(o.id), o);
+    qc.setQueriesData<OrderListDto>({ queryKey: ['orders', 'list'] }, (d) => d && { ...d, items: d.items.map((i) => (i.id === o.id ? o : i)) });
+    if (o.status !== previousStatus) {
+      await Promise.all([['orders', 'list'], ['orders', 'sales']].map((queryKey) => qc.invalidateQueries({ queryKey })));
+    }
+  };
 }

@@ -19,7 +19,7 @@ import { ColorDot } from '../../components/color';
 import { statusColors, statusIcon } from '../../components/status';
 import { useToast } from '../../components/toast';
 import { DecimalField, ErrorState, FormField, InfoBox, LoadingState, PageHeader, SectionCard } from '../../components/ui';
-import { useFilaments, useInvalidateAll, usePrinters, useProduct } from '../../hooks/queries';
+import { useApplyProduct, useFilaments, useInvalidateAll, usePrinters, useProduct } from '../../hooks/queries';
 import { apiFieldErrors, numOrNaN, validate, type FieldErrors } from '../../lib/forms';
 import { centsOr, centsToInputText, eurosTextToCents, formatCents, formatDuration, formatFactor, formatGrams, formatPerHour, parseDecimal, toInputText } from '../../lib/format';
 import { api, ApiError, errorMessage } from '../../services/api';
@@ -103,6 +103,7 @@ export function ProductFormPage() {
   const navigate = useNavigate();
   const toast = useToast();
   const invalidate = useInvalidateAll();
+  const applyProduct = useApplyProduct();
   const product = useProduct(id);
   const filaments = useFilaments();
   const printers = usePrinters();
@@ -200,7 +201,8 @@ export function ProductFormPage() {
     mutationFn: (b: ReturnType<typeof toPayload>) => (isEdit ? api.products.update(id!, { ...b, recalculate }) : api.products.create(b)),
     onSuccess: async (r) => {
       toast.success(isEdit ? 'Alterações guardadas.' : 'Produto criado.');
-      await invalidate();
+      await invalidate('none'); // os outros ecrãs recarregam quando forem abertos
+      applyProduct(r);
       navigate(`/produtos/${r.id}`, { replace: true });
     },
     onError: (e) => {

@@ -13,7 +13,9 @@ import { theme } from './theme/theme';
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
-      staleTime: 15_000,
+      // Poupa operações da base de dados: voltar à janela só recarrega dados com mais de 2 min.
+      // As alterações feitas aqui aparecem logo; para ver as do outro computador há o botão «Atualizar».
+      staleTime: 2 * 60_000,
       refetchOnWindowFocus: true,
       retry: (count, err) => !(err instanceof ApiError && err.status >= 400 && err.status < 500) && count < 2,
     },

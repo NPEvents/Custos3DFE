@@ -32,6 +32,7 @@ import {
 import { PRINT_STATUS_LABELS, PRINT_STATUSES, type ProductDto, type ProductListQuery } from '../../contract';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { SelectAllCheckbox, SelectCheckbox, useSelection } from '../../components/bulk';
 import { ColorDot } from '../../components/color';
 import { DateField } from '../../components/DateField';
 import { ProductImage } from '../../components/ProductImage';
@@ -40,6 +41,7 @@ import { EmptyState, ErrorState, LoadingState, PageHeader } from '../../componen
 import { useFilaments, usePrinters, useProducts } from '../../hooks/queries';
 import { formatCents, formatDate, formatDuration, formatGrams } from '../../lib/format';
 import { errorMessage } from '../../services/api';
+import { ProductsBulkBar } from './ProductsBulkBar';
 import { useDeleteProduct } from './useDeleteProduct';
 
 type SortKey = NonNullable<ProductListQuery['sortBy']>;
@@ -141,6 +143,7 @@ export function ProductsPage() {
 
   const { data, isLoading, isFetching, error, refetch } = useProducts(query);
   const { confirmDelete, dialog } = useDeleteProduct();
+  const selection = useSelection((data?.items ?? []).map((p) => p.id));
   const hasFilters = !!(query.search || query.status || query.spoolId || query.printerId || query.from || query.to);
 
   const sortBy = (key: SortKey) => {
@@ -278,6 +281,7 @@ export function ProductsPage() {
                 {data.items.map((p) => (
                   <Box key={p.id} sx={{ p: 2, cursor: 'pointer' }} onClick={() => navigate(`/produtos/${p.id}`)}>
                     <Stack direction="row" sx={{ justifyContent: 'space-between', gap: 1.5 }}>
+                      <SelectCheckbox selection={selection} id={p.id} label={p.name} />
                       <ProductImage url={p.imageUrl} alt={p.name} size={44} />
                       <Box sx={{ minWidth: 0, flex: 1 }}>
                         <Typography sx={{ fontWeight: 600 }} noWrap>
@@ -314,10 +318,13 @@ export function ProductsPage() {
               <TableContainer>
                 <Table
                   aria-label="Lista de produtos"
-                  sx={{ minWidth: 980, '& th': { whiteSpace: 'normal', lineHeight: 1.3 }, '& th, & td': { px: 1 }, '& th:first-of-type, & td:first-of-type': { pl: 2.5 }, '& th:last-of-type, & td:last-of-type': { pr: 1.5 } }}
+                  sx={{ minWidth: 980, '& th': { whiteSpace: 'normal', lineHeight: 1.3 }, '& th, & td': { px: 0.6 }, '& th:first-of-type, & td:first-of-type': { pl: 1 }, '& th:last-of-type, & td:last-of-type': { pr: 1.5 } }}
                 >
                   <TableHead>
                     <TableRow>
+                      <TableCell padding="checkbox">
+                        <SelectAllCheckbox selection={selection} label="Selecionar todos os produtos da página" />
+                      </TableCell>
                       {columns.map((c) => (
                         <TableCell key={c.key} align={c.align} sortDirection={query.sortBy === c.sort ? query.sortDir : false}>
                           {c.sort ? (
@@ -338,8 +345,11 @@ export function ProductsPage() {
                   </TableHead>
                   <TableBody>
                     {data.items.map((p) => (
-                      <TableRow key={p.id} hover sx={{ cursor: 'pointer', '&:last-child td': { border: 0 } }} onClick={() => navigate(`/produtos/${p.id}`)}>
-                        <TableCell sx={{ fontWeight: 600, minWidth: 190, maxWidth: 280 }}>
+                      <TableRow key={p.id} hover selected={selection.has(p.id)} sx={{ cursor: 'pointer', '&:last-child td': { border: 0 } }} onClick={() => navigate(`/produtos/${p.id}`)}>
+                        <TableCell padding="checkbox" onClick={(e) => e.stopPropagation()}>
+                          <SelectCheckbox selection={selection} id={p.id} label={p.name} />
+                        </TableCell>
+                        <TableCell sx={{ fontWeight: 600, minWidth: 170, maxWidth: 280 }}>
                           <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
                             <ProductImage url={p.imageUrl} alt={p.name} size={36} />
                             <Link to={`/produtos/${p.id}`} onClick={(e) => e.stopPropagation()} style={{ color: 'inherit', textDecoration: 'none' }}>
@@ -407,6 +417,7 @@ export function ProductsPage() {
           </Card>
         </>
       )}
+      <ProductsBulkBar products={data?.items ?? []} selection={selection} />
       {dialog}
     </>
   );
