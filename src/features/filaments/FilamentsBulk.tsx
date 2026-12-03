@@ -7,10 +7,10 @@ import { Box, Button, ButtonBase, IconButton, MenuItem, Popover, Stack, TextFiel
 import { useMutation } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { BulkBar, BulkButton, useBulk, type Selection } from '../../components/bulk';
-import { ColorDot, ColorPicker, FILAMENT_COLORS } from '../../components/color';
+import { ColorDot, FilamentColorPicker } from '../../components/color';
 import { useToast } from '../../components/toast';
 import { DecimalField, FormField } from '../../components/ui';
-import { filamentBulkCreateSchema, filamentBulkUpdateSchema, stockMovementInputSchema, type FilamentBulkChanges, type FilamentDto } from '../../contract';
+import { catalogSpoolName, filamentBulkCreateSchema, filamentBulkUpdateSchema, findCatalogColor, stockMovementInputSchema, type FilamentBulkChanges, type FilamentDto } from '../../contract';
 import { useInvalidateFilaments } from '../../hooks/queries';
 import { numOrNaN, validate, type FieldErrors } from '../../lib/forms';
 import { decimalOr, eurosTextToCents, parseDecimal } from '../../lib/format';
@@ -26,15 +26,26 @@ const count = (n: number) => (n === 1 ? '1 bobina' : `${n} bobinas`);
 
 interface Line {
   key: number;
-  color: string;
-  colorHex: string | null;
+  colorCode: string | null;
   quantity: string;
 }
 let seq = 0;
-const newLine = (): Line => ({ key: ++seq, color: '', colorHex: null, quantity: '' });
+const newLine = (): Line => ({ key: ++seq, colorCode: null, quantity: '' });
+
+function LineColor({ code }: { code: string | null }) {
+  const c = findCatalogColor(code);
+  return (
+    <>
+      <ColorDot hex={c?.hex} size={22} />
+      <Typography variant="body2" noWrap color={c ? 'text.primary' : 'text.secondary'}>
+        {c ? `${c.name} · ${c.type} · ${c.code}` : 'Escolher cor'}
+      </Typography>
+    </>
+  );
+}
 
 export function FilamentPurchaseDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const blank = { brand: '', materialType: '', price: '', factor: '', weight: '', threshold: '' };
+  const blank = { price: '', factor: '', weight: '', threshold: '' };
   const [f, setF] = useState(blank);
   const [lines, setLines] = useState<Line[]>([newLine()]);
   const [errors, setErrors] = useState<FieldErrors>({});
@@ -51,10 +62,11 @@ export function FilamentPurchaseDialog({ open, onClose }: { open: boolean; onClo
   }, [open]);
 
   const qty = (l: Line) => decimalOr(l.quantity, 1);
-  const nameOf = (l: Line) => [f.materialType.trim(), l.color.trim()].filter(Boolean).join(' ');
   const total = lines.reduce((s, l) => s + (qty(l) || 0), 0);
   const patch = (key: number, p: Partial<Line>) => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...p } : l)));
   const picked = lines.find((l) => l.key === picking?.key);
+  /** Uma linha nova abre no tipo da última cor escolhida. */
+  const lastType = findCatalogColor(lines.filter((l) => l.colorCode).at(-1)?.colorCode)?.type ?? null;
 
   const mutation = useMutation({
     mutationFn: api.filaments.bulkCreate,
@@ -70,11 +82,8 @@ export function FilamentPurchaseDialog({ open, onClose }: { open: boolean; onClo
     e.preventDefault();
     const body = {
       items: lines.map((l) => ({
-        name: nameOf(l),
-        brand: f.brand || null,
-        materialType: f.materialType || null,
-        color: l.color || null,
-        colorHex: l.colorHex,
+        name: l.colorCode ? catalogSpoolName(findCatalogColor(l.colorCode)!) : '',
+        colorCode: l.colorCode,
         pricePerKgCents: numOrNaN(eurosTextToCents(f.price)),
         efficiencyFactor: decimalOr(f.factor, 1.1),
         initialWeightGrams: decimalOr(f.weight, 1000),
@@ -87,7 +96,7 @@ export function FilamentPurchaseDialog({ open, onClose }: { open: boolean; onClo
     // Os campos comuns repetem-se em todas as linhas: basta mostrar o primeiro erro de cada.
     for (const i of r.error?.issues ?? []) {
       const field = String(i.path[2] ?? 'items');
-      errs[field === 'name' || field === 'color' ? 'lines' : field] ??= field === 'name' ? 'Indique o material ou a cor de cada linha.' : i.message;
+      errs[field === 'name' ? 'lines' : field] ??= field === 'name' ? 'Escolha a cor de cada linha.' : i.message;
     }
     setErrors(errs);
     if (r.success) mutation.mutate(body);
@@ -121,9 +130,7 @@ export function FilamentPurchaseDialog({ open, onClose }: { open: boolean; onClo
       }
     >
       <Stack spacing={3}>
-        <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr 1fr' } }}>
-          <FormField label="Material" placeholder="PLA, PETG…" autoFocus {...field('materialType', 'materialType')} />
-          <FormField label="Marca (opcional)" placeholder="Ex.: Prusament" {...field('brand', 'brand')} />
+        <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' } }}>
           <DecimalField label="Preço por kg (€)" placeholder="10,00" {...field('price', 'pricePerKgCents')} />
           <DecimalField label="Peso por bobina (g)" placeholder="1000" {...field('weight', 'initialWeightGrams')} />
           <DecimalField label="Fator de eficiência" placeholder="1,1" {...field('factor', 'efficiencyFactor')} />
@@ -140,18 +147,11 @@ export function FilamentPurchaseDialog({ open, onClose }: { open: boolean; onClo
                 <ButtonBase
                   aria-label={`Escolher a cor da linha ${i + 1}`}
                   onClick={(e) => setPicking({ key: l.key, anchor: e.currentTarget })}
-                  sx={{ width: 45, height: 45, flexShrink: 0, borderRadius: 2, border: `1px solid ${tokens.border}`, bgcolor: 'background.paper' }}
+                  aria-haspopup="dialog"
+                  sx={{ flex: 1, minWidth: 0, height: 45, px: 1.5, gap: 1.25, justifyContent: 'flex-start', borderRadius: 2, border: `1px solid ${tokens.border}`, bgcolor: 'background.paper' }}
                 >
-                  <ColorDot hex={l.colorHex} size={24} />
+                  <LineColor code={l.colorCode} />
                 </ButtonBase>
-                <TextField
-                  size="small"
-                  fullWidth
-                  placeholder="Nome da cor (ex.: Preto)"
-                  value={l.color}
-                  onChange={(e) => patch(l.key, { color: e.target.value })}
-                  slotProps={{ htmlInput: { 'aria-label': `Nome da cor da linha ${i + 1}` } }}
-                />
                 <TextField
                   size="small"
                   placeholder="1"
@@ -175,17 +175,20 @@ export function FilamentPurchaseDialog({ open, onClose }: { open: boolean; onClo
             Adicionar cor
           </Button>
           <Typography variant="caption" component="p" sx={{ mt: 1.5 }}>
-            O nome é «material + cor». Com mais de uma bobina da mesma cor, são numeradas («PLA Preto — Bobina 1», «— Bobina 2»…), continuando a numeração existente.
+            O nome é «tipo + cor». Com mais de uma bobina da mesma cor, são numeradas («PLA Basic Black — Bobina 1», «— Bobina 2»…), continuando a numeração existente.
           </Typography>
         </Box>
       </Stack>
 
-      <Popover open={!!picking} anchorEl={picking?.anchor ?? null} onClose={() => setPicking(null)} anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }} slotProps={{ paper: { sx: { p: 2, width: 340, borderRadius: 3 } } }}>
+      <Popover open={!!picking} anchorEl={picking?.anchor ?? null} onClose={() => setPicking(null)} anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }} slotProps={{ paper: { sx: { p: 2, width: 360, maxWidth: '100%', borderRadius: 3 } } }}>
         {picked && (
-          <ColorPicker
-            value={picked.colorHex}
-            onChange={(colorHex) => patch(picked.key, { colorHex })}
-            onPickName={(name) => (!picked.color || FILAMENT_COLORS.some((c) => c.name === picked.color)) && patch(picked.key, { color: name })}
+          <FilamentColorPicker
+            value={picked.colorCode}
+            initialType={findCatalogColor(picked.colorCode)?.type ?? lastType}
+            onChange={(c) => {
+              patch(picked.key, { colorCode: c.code });
+              setPicking(null);
+            }}
           />
         )}
       </Popover>

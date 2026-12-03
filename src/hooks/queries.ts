@@ -7,6 +7,7 @@ export const keys = {
   printers: ['printers'] as const,
   settings: ['settings'] as const,
   filaments: ['filaments'] as const,
+  costs: ['costs'] as const,
   movements: (id: string) => ['filaments', id, 'movements'] as const,
   products: ['products'] as const,
   productList: (q: ProductListQuery) => ['products', 'list', q] as const,
@@ -22,6 +23,7 @@ export const useDashboard = () => useQuery({ queryKey: keys.dashboard, queryFn: 
 export const usePrinters = () => useQuery({ queryKey: keys.printers, queryFn: api.printers.list });
 export const useSalesSettings = () => useQuery({ queryKey: keys.settings, queryFn: api.settings.get });
 export const useFilaments = () => useQuery({ queryKey: keys.filaments, queryFn: api.filaments.list });
+export const useCosts = () => useQuery({ queryKey: keys.costs, queryFn: api.costs.list });
 export const useMovements = (id: string | null) =>
   useQuery({ queryKey: keys.movements(id ?? ''), queryFn: () => api.filaments.movements(id!), enabled: !!id });
 export const useProducts = (q: ProductListQuery) =>
@@ -53,6 +55,11 @@ export function useInvalidateProducts() {
 export function useInvalidateFilaments() {
   const qc = useQueryClient();
   return () => Promise.all([keys.filaments, keys.dashboard].map((queryKey) => qc.invalidateQueries({ queryKey })));
+}
+
+export function useInvalidateCosts() {
+  const qc = useQueryClient();
+  return () => Promise.all([keys.costs, keys.dashboard].map((queryKey) => qc.invalidateQueries({ queryKey })));
 }
 
 /** Coloca na cache o produto devolvido pela API (detalhe e listas). */

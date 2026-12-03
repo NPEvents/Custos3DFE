@@ -2,6 +2,8 @@ import type {
   ApiErrorBody,
   BulkCreatedDto,
   BulkResultDto,
+  CostDto,
+  CostInput,
   FilamentBulkChanges,
   FilamentBulkCreateInput,
   OrderBulkChanges,
@@ -111,6 +113,13 @@ export const api = {
     bulkMovement: (ids: string[], movement: StockMovementInput) => request<BulkResultDto>('POST', '/api/filaments/bulk-stock-movements', { ids, movement }),
     movements: (id: string) => request<StockMovementDto[]>('GET', `/api/filaments/${id}/stock-movements`),
     addMovement: (id: string, b: StockMovementInput) => request<{ filament: FilamentDto }>('POST', `/api/filaments/${id}/stock-movements`, b),
+  },
+
+  costs: {
+    list: () => request<CostDto[]>('GET', '/api/costs'),
+    create: (b: CostInput) => request<CostDto>('POST', '/api/costs', b),
+    update: (id: string, b: CostInput) => request<CostDto>('PUT', `/api/costs/${id}`, b),
+    remove: (id: string) => request<void>('DELETE', `/api/costs/${id}`),
   },
 
   catalog: (search: string, limit = 8, signal?: AbortSignal) =>

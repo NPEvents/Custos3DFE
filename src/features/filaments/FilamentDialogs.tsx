@@ -2,11 +2,13 @@ import CloseRounded from '@mui/icons-material/CloseRounded';
 import {
   Box,
   Button,
+  Checkbox,
   Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
   Divider,
+  FormControlLabel,
   IconButton,
   MenuItem,
   Stack,
@@ -17,14 +19,17 @@ import {
 } from '@mui/material';
 import {
   MOVEMENT_TYPE_LABELS,
+  catalogSpoolName,
   filamentCreateSchema,
   filamentUpdateSchema,
+  findCatalogColor,
   stockMovementInputSchema,
+  type CatalogColor,
   type FilamentDto,
 } from '../../contract';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState, type ReactNode } from 'react';
-import { ColorPicker, FILAMENT_COLORS } from '../../components/color';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { FilamentColorPicker } from '../../components/color';
 import { useToast } from '../../components/toast';
 import { DecimalField, FormField, LoadingState } from '../../components/ui';
 import { keys, useMovements } from '../../hooks/queries';
@@ -82,10 +87,8 @@ export function DialogShell({
 
 type SpoolForm = {
   name: string;
-  brand: string;
-  materialType: string;
-  color: string;
-  colorHex: string | null;
+  colorCode: string | null;
+  quantity: string;
   pricePerKg: string;
   efficiencyFactor: string;
   initialWeight: string;
@@ -95,10 +98,8 @@ type SpoolForm = {
 
 const emptySpool: SpoolForm = {
   name: '',
-  brand: '',
-  materialType: '',
-  color: '',
-  colorHex: null,
+  colorCode: null,
+  quantity: '',
   pricePerKg: '',
   efficiencyFactor: '',
   initialWeight: '',
@@ -109,20 +110,24 @@ const emptySpool: SpoolForm = {
 export function FilamentDialog({ open, filament, onClose }: { open: boolean; filament: FilamentDto | null; onClose: () => void }) {
   const [form, setForm] = useState<SpoolForm>(emptySpool);
   const [errors, setErrors] = useState<FieldErrors>({});
+  const [keepOpen, setKeepOpen] = useState(false);
+  const [createdCount, setCreatedCount] = useState(0);
   const qc = useQueryClient();
   const toast = useToast();
+  const color = findCatalogColor(form.colorCode);
+  const topRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!open) return;
     setErrors({});
+    setKeepOpen(false);
+    setCreatedCount(0);
     setForm(
       filament
         ? {
             name: filament.name,
-            brand: filament.brand ?? '',
-            materialType: filament.materialType ?? '',
-            color: filament.color ?? '',
-            colorHex: filament.colorHex,
+            colorCode: filament.colorCode,
+            quantity: '',
             pricePerKg: centsToInputText(filament.pricePerKgCents),
             efficiencyFactor: toInputText(filament.efficiencyFactor),
             initialWeight: toInputText(filament.initialWeightGrams),
@@ -133,12 +138,27 @@ export function FilamentDialog({ open, filament, onClose }: { open: boolean; fil
     );
   }, [open, filament]);
 
+  const quantity = decimalOr(form.quantity, 1);
+  const pickColor = (next: CatalogColor) => {
+    setErrors(({ colorCode: _, ...rest }) => rest);
+    setForm((s) => {
+      // Ao editar, um nome automático («PLA Matte Plum — Bobina 2») acompanha a nova cor; um nome escrito à mão fica.
+      const prev = findCatalogColor(s.colorCode);
+      const auto = prev && catalogSpoolName(prev);
+      const follows = auto && (s.name === auto || s.name.startsWith(`${auto} — Bobina `));
+      return { ...s, colorCode: next.code, name: follows ? catalogSpoolName(next) + s.name.slice(auto.length) : s.name };
+    });
+  };
+
   const payload = () => ({
-    name: form.name,
-    brand: form.brand || null,
-    materialType: form.materialType || null,
-    color: form.color || null,
-    colorHex: form.colorHex,
+    // Nome vazio = nome automático (tipo + cor).
+    name: form.name.trim() || (color ? catalogSpoolName(color) : (filament?.name ?? '')),
+    colorCode: form.colorCode,
+    // Só contam para bobinas anteriores ao catálogo: com código, o servidor usa os dados do catálogo.
+    brand: filament?.brand ?? null,
+    materialType: filament?.materialType ?? null,
+    color: filament?.color ?? null,
+    colorHex: filament?.colorHex ?? null,
     pricePerKgCents: numOrNaN(eurosTextToCents(form.pricePerKg)),
     efficiencyFactor: decimalOr(form.efficiencyFactor, 1.1),
     lowStockThresholdGrams: decimalOr(form.lowStockThreshold, 100),
@@ -147,13 +167,22 @@ export function FilamentDialog({ open, filament, onClose }: { open: boolean; fil
   });
 
   const mutation = useMutation({
-    mutationFn: (b: ReturnType<typeof payload>) =>
-      filament ? api.filaments.update(filament.id, b) : api.filaments.create(b as Parameters<typeof api.filaments.create>[0]),
-    onSuccess: () => {
+    mutationFn: async (b: ReturnType<typeof payload>) => {
+      if (filament) {
+        await api.filaments.update(filament.id, b);
+        return 0;
+      }
+      return (await api.filaments.bulkCreate({ items: [{ ...b, quantity }] })).created;
+    },
+    onSuccess: (created) => {
       qc.invalidateQueries({ queryKey: keys.filaments });
       qc.invalidateQueries({ queryKey: keys.dashboard });
-      toast.success(filament ? 'Bobina atualizada.' : 'Bobina criada.');
-      onClose();
+      toast.success(filament ? 'Bobina atualizada.' : created === 1 ? 'Bobina criada.' : `${created} bobinas criadas.`);
+      if (filament || !keepOpen) return onClose();
+      // Continuar a criar: mantém o tipo, o preço e os restantes valores; limpa só o que muda de cor para cor.
+      setCreatedCount((n) => n + created);
+      setForm((s) => ({ ...s, name: '', colorCode: null, quantity: '' }));
+      topRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' });
     },
     onError: (e) => {
       setErrors(apiFieldErrors(e));
@@ -165,6 +194,13 @@ export function FilamentDialog({ open, filament, onClose }: { open: boolean; fil
     e.preventDefault();
     const b = payload();
     const { errors: errs } = validate(filament ? filamentUpdateSchema : filamentCreateSchema, b);
+    if (!filament) {
+      if (!form.colorCode) {
+        errs.colorCode = 'Escolha o tipo e a cor da bobina.';
+        delete errs.name;
+      }
+      if (!(quantity >= 1 && quantity <= 50)) errs.quantity = 'Entre 1 e 50 bobinas.';
+    }
     setErrors(errs);
     if (Object.keys(errs).length === 0) mutation.mutate(b);
   };
@@ -184,32 +220,53 @@ export function FilamentDialog({ open, filament, onClose }: { open: boolean; fil
       busy={mutation.isPending}
       onSubmit={submit}
       title={filament ? 'Editar bobina' : 'Nova bobina'}
-      subtitle="Cada bobina é um registo individual, com o seu próprio stock."
+      subtitle={
+        createdCount > 0
+          ? `${createdCount === 1 ? '1 bobina criada' : `${createdCount} bobinas criadas`}. Escolha a próxima cor ou feche.`
+          : 'Cada bobina é um registo individual, com o seu próprio stock.'
+      }
       actions={
         <>
+          {!filament && (
+            <FormControlLabel
+              sx={{ mr: 'auto' }}
+              control={<Checkbox size="small" checked={keepOpen} onChange={(e) => setKeepOpen(e.target.checked)} />}
+              label={<Typography variant="body2">Continuar a criar bobinas</Typography>}
+            />
+          )}
           <Button variant="outlined" onClick={onClose} disabled={mutation.isPending}>
-            Cancelar
+            {createdCount > 0 ? 'Fechar' : 'Cancelar'}
           </Button>
           <Button type="submit" variant="contained" disabled={mutation.isPending}>
-            {mutation.isPending ? 'A guardar…' : filament ? 'Guardar alterações' : 'Criar bobina'}
+            {mutation.isPending ? 'A guardar…' : filament ? 'Guardar alterações' : quantity > 1 ? `Criar ${quantity} bobinas` : 'Criar bobina'}
           </Button>
         </>
       }
     >
       <Stack spacing={2.5}>
-        <FormField label="Nome / designação" placeholder="Ex.: PLA Preto — Bobina 1" autoFocus {...f('name')} />
-        <ColorPicker
-          value={form.colorHex}
-          error={errors.colorHex}
-          onChange={(hex) => setForm((s) => ({ ...s, colorHex: hex }))}
-          onPickName={(name) =>
-            setForm((s) => (!s.color || FILAMENT_COLORS.some((c) => c.name === s.color) ? { ...s, color: name } : s))
-          }
-        />
+        <Box ref={topRef}>
+          <FilamentColorPicker
+            value={form.colorCode}
+            error={errors.colorCode}
+            onChange={pickColor}
+            current={
+              filament && !filament.colorCode
+                ? { hex: filament.colorHex, label: [filament.materialType, filament.color, filament.brand].filter(Boolean).join(' · ') || 'sem cor' }
+                : undefined
+            }
+          />
+        </Box>
+        <FormField label="Nome / designação (opcional)" placeholder={color ? catalogSpoolName(color) : (filament?.name ?? 'Automático: tipo e cor')} {...f('name')} />
         <Box sx={{ display: 'grid', gap: 2.5, gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' } }}>
-          <FormField label="Marca (opcional)" placeholder="Ex.: Prusament" {...f('brand')} />
-          <FormField label="Material (opcional)" placeholder="PLA, PETG…" {...f('materialType')} />
-          <FormField label="Nome da cor (opcional)" placeholder="Preto" {...f('color')} />
+          {!filament && (
+            <FormField
+              label="Quantidade de bobinas"
+              placeholder="1"
+              {...f('quantity', 'quantity', 'Com mais de uma, são numeradas automaticamente')}
+              onChange={(e) => setForm((s) => ({ ...s, quantity: e.target.value.replace(/\D/g, '') }))}
+              slotProps={{ htmlInput: { inputMode: 'numeric', autoComplete: 'off' } }}
+            />
+          )}
           <DecimalField label="Preço por kg (€)" placeholder="10,00" {...f('pricePerKg', 'pricePerKgCents')} />
           <DecimalField label="Fator de eficiência" placeholder="1,1" {...f('efficiencyFactor', 'efficiencyFactor', 'Multiplicador aplicado ao custo (ex.: 1,1)')} />
           <DecimalField

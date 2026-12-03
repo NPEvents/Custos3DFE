@@ -43,6 +43,7 @@ export function CalcSummary({ preview, loading }: { preview: ProductPreviewDto |
         <Row label="Custo da máquina" value={v(preview?.machineCostCents)} />
         <Row label="Custo da mão de obra" value={v(preview?.laborCostCents)} />
         <Row label="Custo adicional" value={v(preview?.additionalCostCents)} />
+        <Row label="Extras" value={v(preview?.extrasCostCents)} />
         <Divider sx={{ my: 1 }} />
         <Row label="Custo total" value={v(preview?.totalCostCents)} big />
         <Typography variant="caption">Duração: {formatDuration(preview?.durationMinutes ?? 0)}</Typography>

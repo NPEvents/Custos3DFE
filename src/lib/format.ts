@@ -6,6 +6,19 @@ const dateFmt = new Intl.DateTimeFormat('pt-PT', { day: '2-digit', month: '2-dig
 const dateTimeFmt = new Intl.DateTimeFormat('pt-PT', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' });
 
 export const formatCents = (cents: number | null | undefined): string => (cents === null || cents === undefined ? '—' : eur.format(cents / 100));
+/** Preço por unidade em cêntimos com casas decimais (3,5 → «0,035 €»): 2 a 4 casas. */
+export const formatUnitCost = (cents: number): string => `${num(2, 4).format(cents / 100)} €`;
+
+const fold = (s: string) =>
+  s
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+/** Pesquisa local que ignora maiúsculas, acentos, hífenes e a ordem das palavras. */
+export const matchesSearch = (text: string, search: string): boolean =>
+  fold(search)
+    .split(/[\s-]+/)
+    .every((w) => fold(text).includes(w));
 export const formatEuros = (euros: number): string => eur.format(euros);
 export const formatNumber = (n: number, min = 0, max = 2): string => num(min, max).format(n);
 export const formatGrams = (g: number): string => `${num(0, 2).format(g)} g`;

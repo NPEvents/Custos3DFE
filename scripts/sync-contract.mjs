@@ -14,7 +14,7 @@ if (!existsSync(source)) {
   process.exit(1);
 }
 const header = '// ⚠️ Ficheiro gerado por `npm run sync-contract` a partir de backend/src/contract. Não editar aqui.\n';
-for (const file of ['schemas.ts', 'dto.ts', 'index.ts']) {
+for (const file of ['schemas.ts', 'filament-catalog.ts', 'extras.ts', 'dto.ts', 'index.ts']) {
   const content = readFileSync(path.join(source, file), 'utf8');
   writeFileSync(path.join(target, file), header + content.replace(/^\/\/ ⚠️.*\n/, ''));
 }

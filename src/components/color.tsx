@@ -1,32 +1,9 @@
 import CheckRounded from '@mui/icons-material/CheckRounded';
-import ColorizeRounded from '@mui/icons-material/ColorizeRounded';
-import { Box, ButtonBase, Stack, TextField, Tooltip, Typography } from '@mui/material';
-import { useEffect, useState } from 'react';
+import SearchRounded from '@mui/icons-material/SearchRounded';
+import { Box, ButtonBase, InputAdornment, Stack, TextField, ToggleButton, ToggleButtonGroup, Tooltip, Typography } from '@mui/material';
+import { useState } from 'react';
+import { CATALOG_COLORS, FILAMENT_TYPES, findCatalogColor, type CatalogColor, type FilamentType } from '../contract';
 import { tokens } from '../theme/theme';
-import { ColorPanel } from './ColorPanel';
-
-/** Cores habituais de filamento (nome PT-PT → hex). */
-export const FILAMENT_COLORS: Array<{ name: string; hex: string }> = [
-  { name: 'Preto', hex: '#1A1A1A' },
-  { name: 'Branco', hex: '#F7F7F5' },
-  { name: 'Cinzento', hex: '#8A8D91' },
-  { name: 'Prateado', hex: '#C3C7CC' },
-  { name: 'Vermelho', hex: '#D32F2F' },
-  { name: 'Laranja', hex: '#F57C00' },
-  { name: 'Amarelo', hex: '#FBC02D' },
-  { name: 'Verde', hex: '#2E7D32' },
-  { name: 'Verde-lima', hex: '#9CCC65' },
-  { name: 'Azul', hex: '#1565C0' },
-  { name: 'Azul-claro', hex: '#4FC3F7' },
-  { name: 'Roxo', hex: '#7B1FA2' },
-  { name: 'Rosa', hex: '#EC407A' },
-  { name: 'Castanho', hex: '#6D4C41' },
-  { name: 'Bege', hex: '#D9C7A7' },
-  { name: 'Dourado', hex: '#C9A227' },
-  { name: 'Natural', hex: '#EDE6D6' },
-];
-
-const HEX = /^#[0-9a-fA-F]{6}$/;
 
 /** Luminância relativa para escolher contraste (borda/ícone). */
 function isLight(hex: string): boolean {
@@ -58,116 +35,139 @@ export function ColorDot({ hex, size = 14, title }: { hex: string | null | undef
   );
 }
 
+const fold = (s: string) =>
+  s
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+
 /**
- * Seletor de cor: paleta de cores comuns de filamento + cor personalizada (ColorPanel) + hex.
- * Ao escolher uma cor da paleta, sugere também o nome da cor (`onPickName`).
+ * Seletor das cores Bambu Lab: primeiro o tipo (PLA Matte / PLA Basic) e depois a cor.
+ * Cada cor mostra o nome e o código num tooltip; a pesquisa aceita nome ou código.
  */
-export function ColorPicker({
+export function FilamentColorPicker({
   value,
   onChange,
-  onPickName,
   error,
+  initialType = null,
+  current,
 }: {
+  /** Código (SKU) selecionado. */
   value: string | null;
-  onChange: (hex: string | null) => void;
-  onPickName?: (name: string) => void;
+  onChange: (color: CatalogColor) => void;
   error?: string;
+  initialType?: FilamentType | null;
+  /** Cor atual de uma bobina anterior ao catálogo (mostrada enquanto não se escolhe outra). */
+  current?: { hex: string | null; label: string };
 }) {
-  const [hexText, setHexText] = useState(value ?? '');
-  const [panelAnchor, setPanelAnchor] = useState<HTMLElement | null>(null);
-  useEffect(() => setHexText(value ?? ''), [value]);
-
-  const pick = (hex: string, name?: string) => {
-    onChange(hex.toUpperCase());
-    if (name) onPickName?.(name);
-  };
-  const isPreset = !!value && FILAMENT_COLORS.some((c) => c.hex.toUpperCase() === value.toUpperCase());
+  const selected = findCatalogColor(value);
+  const [chosenType, setChosenType] = useState<FilamentType | null>(initialType);
+  const [search, setSearch] = useState('');
+  const type = chosenType ?? selected?.type ?? null;
+  const words = fold(search).split(/\s+/).filter(Boolean);
+  const colors = CATALOG_COLORS.filter((x) => x.type === type && words.every((w) => fold(`${x.name} ${x.code}`).includes(w)));
 
   return (
     <Box>
-      <Typography component="div" variant="body2" sx={{ fontWeight: 500, mb: 0.75 }} id="color-picker-label">
-        Cor da bobina
+      <Typography component="div" variant="body2" sx={{ fontWeight: 500, mb: 0.75 }}>
+        Tipo de filamento
       </Typography>
-      <Box
-        role="radiogroup"
-        aria-labelledby="color-picker-label"
-        sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, p: 1.5, borderRadius: 2, border: `1px solid ${error ? tokens.error : tokens.border}`, bgcolor: 'background.paper' }}
+      <ToggleButtonGroup
+        exclusive
+        fullWidth
+        size="small"
+        value={type}
+        aria-label="Tipo de filamento"
+        onChange={(_, t: FilamentType | null) => {
+          if (!t) return;
+          setChosenType(t);
+          setSearch('');
+        }}
       >
-        {FILAMENT_COLORS.map((c) => {
-          const selected = value?.toUpperCase() === c.hex.toUpperCase();
-          return (
-            <Tooltip key={c.hex} title={c.name}>
-              <ButtonBase
-                role="radio"
-                aria-checked={selected}
-                aria-label={c.name}
-                onClick={() => pick(c.hex, c.name)}
-                sx={{
-                  width: 30,
-                  height: 30,
-                  borderRadius: '50%',
-                  bgcolor: c.hex,
-                  border: `1px solid ${isLight(c.hex) ? '#cfd3da' : 'rgba(0,0,0,0.12)'}`,
-                  outline: selected ? `2px solid ${tokens.primary}` : 'none',
-                  outlineOffset: 2,
-                  color: isLight(c.hex) ? '#222' : '#fff',
-                  transition: 'transform .1s',
-                  '&:hover': { transform: 'scale(1.1)' },
-                }}
-              >
-                {selected && <CheckRounded sx={{ fontSize: 16 }} />}
-              </ButtonBase>
-            </Tooltip>
-          );
-        })}
+        {FILAMENT_TYPES.map((t) => (
+          <ToggleButton key={t} value={t} sx={{ textTransform: 'none', fontWeight: 600, color: 'text.secondary', '&.Mui-selected': { color: 'text.primary' } }}>
+            {t}
+          </ToggleButton>
+        ))}
+      </ToggleButtonGroup>
 
-        {/* Cor personalizada: painel próprio (ColorPanel) */}
-        <Tooltip title="Cor personalizada">
-          <ButtonBase
-            onClick={(e) => setPanelAnchor(e.currentTarget)}
-            aria-label="Escolher cor personalizada"
-            aria-haspopup="dialog"
-            sx={{
-              width: 30,
-              height: 30,
-              borderRadius: '50%',
-              background: value && !isPreset ? value : 'conic-gradient(red, yellow, lime, cyan, blue, magenta, red)',
-              border: '1px solid rgba(0,0,0,0.12)',
-              outline: value && !isPreset ? `2px solid ${tokens.primary}` : 'none',
-              outlineOffset: 2,
-              color: value && !isPreset && isLight(value) ? '#222' : '#fff',
-              transition: 'transform .1s',
-              '&:hover': { transform: 'scale(1.1)' },
+      {type && (
+        <Box sx={{ mt: 1.5, p: 1.5, borderRadius: 2, border: `1px solid ${error ? tokens.error : tokens.border}`, bgcolor: 'background.paper' }}>
+          <TextField
+            size="small"
+            fullWidth
+            placeholder="Pesquisar por nome ou código…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            onKeyDown={(e) => {
+              // Enter escolhe a cor quando só resta uma, em vez de submeter o formulário.
+              if (e.key !== 'Enter') return;
+              e.preventDefault();
+              if (colors.length === 1) onChange(colors[0]!);
             }}
-          >
-            {value && !isPreset ? <CheckRounded sx={{ fontSize: 16 }} /> : <ColorizeRounded sx={{ fontSize: 16, filter: 'drop-shadow(0 0 2px rgba(0,0,0,.6))' }} />}
-          </ButtonBase>
-        </Tooltip>
-      </Box>
-      <ColorPanel anchorEl={panelAnchor} open={!!panelAnchor} value={value} onChange={onChange} onClose={() => setPanelAnchor(null)} />
+            slotProps={{
+              htmlInput: { 'aria-label': 'Pesquisar cor por nome ou código', autoComplete: 'off' },
+              input: {
+                startAdornment: (
+                  <InputAdornment position="start">
+                    <SearchRounded fontSize="small" />
+                  </InputAdornment>
+                ),
+              },
+            }}
+          />
+          <Box role="radiogroup" aria-label={`Cores ${type}`} sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.25, mt: 1.5 }}>
+            {colors.map((x) => {
+              const isSelected = x.code === value;
+              return (
+                <Tooltip key={x.code} title={`${x.name} · ${x.code}`}>
+                  <ButtonBase
+                    role="radio"
+                    aria-checked={isSelected}
+                    aria-label={`${x.name} ${x.code}`}
+                    onClick={() => onChange(x)}
+                    sx={{
+                      width: 32,
+                      height: 32,
+                      borderRadius: '50%',
+                      bgcolor: x.hex,
+                      border: `1px solid ${isLight(x.hex) ? '#cfd3da' : 'rgba(0,0,0,0.12)'}`,
+                      outline: isSelected ? `2px solid ${tokens.primary}` : 'none',
+                      outlineOffset: 2,
+                      color: isLight(x.hex) ? '#222' : '#fff',
+                      transition: 'transform .1s',
+                      '&:hover, &.Mui-focusVisible': { transform: 'scale(1.12)' },
+                    }}
+                  >
+                    {isSelected && <CheckRounded sx={{ fontSize: 17 }} />}
+                  </ButtonBase>
+                </Tooltip>
+              );
+            })}
+            {colors.length === 0 && (
+              <Typography variant="body2" color="text.secondary">
+                Nenhuma cor {type} com esse nome ou código.
+              </Typography>
+            )}
+          </Box>
+        </Box>
+      )}
 
-      <Stack direction="row" spacing={1} sx={{ mt: 1, alignItems: 'center' }}>
-        <ColorDot hex={value && HEX.test(value) ? value : null} size={22} />
-        <TextField
-          size="small"
-          value={hexText}
-          placeholder="#RRGGBB"
-          onChange={(e) => {
-            const v = e.target.value.trim();
-            setHexText(v);
-            const withHash = v.startsWith('#') ? v : `#${v}`;
-            if (HEX.test(withHash)) onChange(withHash.toUpperCase());
-            else if (v === '') onChange(null);
-          }}
-          error={!!error}
-          helperText={error}
-          slotProps={{ htmlInput: { 'aria-label': 'Código hexadecimal da cor', maxLength: 7, style: { fontFamily: 'ui-monospace, monospace' } } }}
-          sx={{ width: 140 }}
-        />
-        {value && (
-          <ButtonBase onClick={() => onChange(null)} sx={{ fontSize: '0.8125rem', color: 'text.secondary', px: 1, py: 0.5, borderRadius: 1 }}>
-            Remover cor
-          </ButtonBase>
+      <Stack direction="row" spacing={1} sx={{ mt: 1, alignItems: 'center', minHeight: 24 }}>
+        {selected ? (
+          <>
+            <ColorDot hex={selected.hex} size={18} />
+            <Typography variant="body2">
+              <b>{selected.name}</b> · {selected.type} · {selected.code}
+            </Typography>
+          </>
+        ) : (
+          <>
+            {current && <ColorDot hex={current.hex} size={18} />}
+            <Typography variant="body2" color={error ? 'error' : 'text.secondary'}>
+              {error ?? (current ? `Cor atual: ${current.label}` : type ? 'Escolha a cor.' : 'Escolha primeiro o tipo para ver as cores.')}
+            </Typography>
+          </>
         )}
       </Stack>
     </Box>

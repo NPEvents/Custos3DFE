@@ -8,6 +8,7 @@ import PaidOutlined from '@mui/icons-material/PaidOutlined';
 import PrintOutlined from '@mui/icons-material/PrintOutlined';
 import ReceiptLongOutlined from '@mui/icons-material/ReceiptLongOutlined';
 import RefreshRounded from '@mui/icons-material/RefreshRounded';
+import ShoppingBasketOutlined from '@mui/icons-material/ShoppingBasketOutlined';
 import ViewInArOutlined from '@mui/icons-material/ViewInArOutlined';
 import {
   Box,
@@ -39,6 +40,7 @@ const mainNav: NavItem[] = [
   { to: '/produtos', label: 'Produtos', icon: <ViewInArOutlined /> },
   { to: '/encomendas', label: 'Encomendas', icon: <ReceiptLongOutlined /> },
   { to: '/vendas', label: 'Vendas', icon: <PaidOutlined /> },
+  { to: '/custos', label: 'Custos', icon: <ShoppingBasketOutlined /> },
 ];
 const paramNav: NavItem[] = [
   { to: '/parametros/impressoras', label: 'Impressoras', icon: <PrintOutlined /> },
@@ -178,6 +180,7 @@ function useCrumbs(): Array<{ label: string; to?: string }> {
     return [{ label: 'Encomendas', to: '/encomendas' }, { label: 'Detalhe' }];
   }
   if (parts[0] === 'vendas') return [{ label: 'Vendas' }];
+  if (parts[0] === 'custos' && parts.length === 1) return [{ label: 'Custos' }];
   if (parts[0] === 'parametros') {
     const names: Record<string, string> = { impressoras: 'Impressoras', filamentos: 'Filamentos', venda: 'Venda' };
     return [{ label: 'Parâmetros' }, { label: names[parts[1] ?? ''] ?? '' }];

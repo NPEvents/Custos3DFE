@@ -5,11 +5,11 @@ import DeleteOutlineRounded from '@mui/icons-material/DeleteOutlineRounded';
 import RemoveRounded from '@mui/icons-material/RemoveRounded';
 import ReplayRounded from '@mui/icons-material/ReplayRounded';
 import ShoppingBagOutlined from '@mui/icons-material/ShoppingBagOutlined';
-import { Alert, Box, Button, Card, Divider, IconButton, InputAdornment, Stack, TextField, ToggleButton, ToggleButtonGroup, Tooltip, Typography } from '@mui/material';
+import { Alert, Box, Button, Card, Checkbox, Divider, FormControlLabel, IconButton, InputAdornment, Stack, TextField, ToggleButton, ToggleButtonGroup, Tooltip, Typography } from '@mui/material';
 import { useMutation } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { CONTACT_SOURCE_LABELS, CONTACT_SOURCES, orderInputSchema, type CatalogProductDto, type ContactSource, type OrderDto } from '../../contract';
+import { CONTACT_SOURCE_LABELS, CONTACT_SOURCES, extrasCents, orderInputSchema, type CatalogProductDto, type ContactSource, type OrderDto, type ProductExtra } from '../../contract';
 import { DateField } from '../../components/DateField';
 import { contactSourceIcon } from '../../components/orderStatus';
 import { ProductImage } from '../../components/ProductImage';
@@ -18,7 +18,7 @@ import { useToast } from '../../components/toast';
 import { ErrorState, FormField, LoadingState, PageHeader, SectionCard } from '../../components/ui';
 import { useApplyOrder, useInvalidateOrders, useOrder } from '../../hooks/queries';
 import { apiFieldErrors, validate, type FieldErrors } from '../../lib/forms';
-import { centsToInputText, eurosTextToCents, formatCents, formatOrderNumber, todayYmd } from '../../lib/format';
+import { centsToInputText, eurosTextToCents, formatCents, formatOrderNumber, formatUnitCost, todayYmd } from '../../lib/format';
 import { api, errorMessage } from '../../services/api';
 import { tokens } from '../../theme/theme';
 
@@ -31,7 +31,11 @@ interface Line {
   imageUrl: string | null;
   /** Preço atual do produto (null se o produto já não existir). */
   catalogPriceCents: number | null;
+  /** Custo unitário com todos os extras. */
   costCents: number;
+  extras: ProductExtra[];
+  /** Extras (ids dos custos) que este produto não leva nesta encomenda. */
+  excluded: string[];
   quantity: string;
   price: string;
   /** Valor final da linha escrito pelo utilizador (vazio = quantidade × preço). Exclui `price`. */
@@ -49,6 +53,8 @@ const lineFromCatalog = (p: CatalogProductDto): Line => ({
   imageUrl: p.imageUrl,
   catalogPriceCents: p.priceCents,
   costCents: p.costCents,
+  extras: p.extras,
+  excluded: [],
   quantity: '',
   price: '',
   total: '',
@@ -63,7 +69,9 @@ const linesFromOrder = (o: OrderDto): Line[] =>
     productName: i.productName,
     imageUrl: i.productImageUrl,
     catalogPriceCents: i.catalogPriceCents,
-    costCents: i.unitCostCents,
+    costCents: i.unitCostCents + extrasCents(i.extras.filter((e) => !e.included)),
+    extras: i.extras,
+    excluded: i.extras.filter((e) => !e.included).map((e) => e.costId),
     quantity: String(i.quantity),
     // Mantém sempre o preço registado (o preço do catálogo pode ter mudado entretanto)
     ...(i.lineTotalCents === i.unitPriceCents * i.quantity
@@ -74,13 +82,21 @@ const linesFromOrder = (o: OrderDto): Line[] =>
 
 /** Quantidade vazia = 1 (placeholder); preço vazio = preço do produto (placeholder). */
 const qtyOf = (l: Line) => (l.quantity.trim() === '' ? 1 : Number(l.quantity));
+/** Valor dos extras que não vão: desconta-se no custo e no preço por omissão. */
+const deducted = (l: Line) => extrasCents(l.extras.filter((e) => l.excluded.includes(e.costId)));
+const defaultPrice = (l: Line) => (l.catalogPriceCents === null ? null : Math.max(0, l.catalogPriceCents - deducted(l)));
 const hasTotal = (l: Line) => l.total.trim() !== '';
 /** Preço unitário; com valor final indicado, é calculado a partir dele (arredondado ao cêntimo). */
 const priceOf = (l: Line): number => {
   if (hasTotal(l)) return Math.round((eurosTextToCents(l.total) ?? Number.NaN) / qtyOf(l));
-  return l.price.trim() === '' ? (l.catalogPriceCents ?? Number.NaN) : (eurosTextToCents(l.price) ?? Number.NaN);
+  return l.price.trim() === '' ? (defaultPrice(l) ?? Number.NaN) : (eurosTextToCents(l.price) ?? Number.NaN);
 };
 const totalOf = (l: Line): number => (hasTotal(l) ? (eurosTextToCents(l.total) ?? Number.NaN) : qtyOf(l) * priceOf(l));
+/** Um preço igual ao preço por omissão acompanha os extras; um preço ajustado à mão não é alterado. */
+const toggleExtra = (l: Line, costId: string): Partial<Line> => ({
+  excluded: l.excluded.includes(costId) ? l.excluded.filter((x) => x !== costId) : [...l.excluded, costId],
+  price: !hasTotal(l) && priceOf(l) === defaultPrice(l) ? '' : l.price,
+});
 const COLUMNS = '44px minmax(0,1fr) 124px 124px 124px 40px';
 
 export function OrderFormPage() {
@@ -120,7 +136,7 @@ export function OrderFormPage() {
   const addProduct = (p: CatalogProductDto) => {
     setLines((ls) => {
       // Produto já na encomenda (linha nova e com o mesmo preço): soma 1 à quantidade
-      const same = ls.find((l) => l.productId === p.id && !l.printed && l.price.trim() === '' && !hasTotal(l));
+      const same = ls.find((l) => l.productId === p.id && !l.printed && l.price.trim() === '' && !hasTotal(l) && l.excluded.length === 0);
       if (same) return ls.map((l) => (l === same ? { ...l, quantity: String(qtyOf(l) + 1) } : l));
       return [...ls, lineFromCatalog(p)];
     });
@@ -142,7 +158,7 @@ export function OrderFormPage() {
         continue;
       }
       total += totalOf(l);
-      cost += q * l.costCents;
+      cost += q * (l.costCents - deducted(l));
       units += q;
     }
     return { total, cost, profit: total - cost, units, valid };
@@ -153,7 +169,7 @@ export function OrderFormPage() {
     contactSource: contactSource || (undefined as unknown as ContactSource),
     orderDate,
     notes: notes || null,
-    items: lines.map((l) => ({ id: l.id ?? null, productId: l.productId, quantity: qtyOf(l), unitPriceCents: priceOf(l), lineTotalCents: hasTotal(l) ? totalOf(l) : null })),
+    items: lines.map((l) => ({ id: l.id ?? null, productId: l.productId, quantity: qtyOf(l), unitPriceCents: priceOf(l), lineTotalCents: hasTotal(l) ? totalOf(l) : null, excludedExtras: l.excluded })),
   });
 
   const mutation = useMutation({
@@ -302,7 +318,8 @@ export function OrderFormPage() {
                 {lines.map((l) => {
                   const q = qtyOf(l);
                   const unit = priceOf(l);
-                  const diff = l.catalogPriceCents !== null && !Number.isNaN(unit) && l.catalogPriceCents > 0 ? (unit - l.catalogPriceCents) / l.catalogPriceCents : 0;
+                  const base = defaultPrice(l);
+                  const diff = base !== null && !Number.isNaN(unit) && base > 0 ? (unit - base) / base : 0;
                   const lineTotal = totalOf(l);
                   const priceCustom = l.price.trim() !== '' || hasTotal(l);
                   return (
@@ -404,6 +421,40 @@ export function OrderFormPage() {
                           </IconButton>
                         </Box>
                       </Tooltip>
+
+                      {/* Extras do produto: desmarcar os que não vão nesta encomenda */}
+                      {l.extras.length > 0 && (
+                        <Box role="group" aria-label={`Extras de ${l.productName}`} sx={{ gridColumn: '2 / -1', mt: -0.5 }}>
+                          <Stack direction="row" sx={{ flexWrap: 'wrap', alignItems: 'center', columnGap: 1 }}>
+                            <Typography variant="caption" sx={{ fontWeight: 600, mr: 0.5 }}>
+                              Extras
+                            </Typography>
+                            {l.extras.map((e) => {
+                              const included = !l.excluded.includes(e.costId);
+                              return (
+                                <FormControlLabel
+                                  key={e.costId}
+                                  disabled={sold}
+                                  control={<Checkbox size="small" checked={included} onChange={() => update(l.key, toggleExtra(l, e.costId))} sx={{ p: 0.5 }} />}
+                                  label={
+                                    <Typography variant="body2" sx={{ fontSize: '0.8125rem', ...(!included && { textDecoration: 'line-through', color: 'text.secondary' }) }}>
+                                      {e.name} ({formatUnitCost(e.quantity * e.unitCostCents)})
+                                    </Typography>
+                                  }
+                                  sx={{ ml: 0, mr: 0.5 }}
+                                />
+                              );
+                            })}
+                          </Stack>
+                          {l.excluded.length > 0 && (
+                            <Typography variant="caption">
+                              {unit === base
+                                ? `Menos ${formatCents(deducted(l))} por unidade no custo e no preço.`
+                                : `Menos ${formatCents(deducted(l))} por unidade no custo. O preço foi indicado à mão e não muda.`}
+                            </Typography>
+                          )}
+                        </Box>
+                      )}
                     </Box>
                   );
                 })}

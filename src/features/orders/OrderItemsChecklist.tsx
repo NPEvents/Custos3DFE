@@ -89,6 +89,17 @@ export function OrderItemsChecklist({ order, dense }: { order: OrderDto; dense?:
                 <Typography variant="caption" component="div" noWrap>
                   {item.printed && item.printedAt ? `Impresso em ${formatDateTime(item.printedAt)}` : 'Por imprimir'}
                 </Typography>
+                {item.extras.length > 0 && (
+                  <Typography variant="caption" component="div" sx={{ overflowWrap: 'anywhere' }}>
+                    {[
+                      { label: 'Com', list: item.extras.filter((e) => e.included) },
+                      { label: 'Sem', list: item.extras.filter((e) => !e.included) },
+                    ]
+                      .filter((g) => g.list.length > 0)
+                      .map((g) => `${g.label}: ${g.list.map((e) => e.name).join(', ')}`)
+                      .join(' · ')}
+                  </Typography>
+                )}
               </Box>
               <Box sx={{ textAlign: 'right', flexShrink: 0 }}>
                 <Typography variant="body2" className="tabular" sx={{ fontWeight: 500 }}>

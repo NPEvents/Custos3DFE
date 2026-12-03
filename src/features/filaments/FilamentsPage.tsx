@@ -8,7 +8,7 @@ import SearchRounded from '@mui/icons-material/SearchRounded';
 import ShoppingCartOutlined from '@mui/icons-material/ShoppingCartOutlined';
 import SwapVertRounded from '@mui/icons-material/SwapVertRounded';
 import { Box, Button, Card, Divider, IconButton, InputAdornment, Menu, MenuItem, Stack, TextField, Typography } from '@mui/material';
-import type { FilamentDto, StockStatus } from '../../contract';
+import { catalogSpoolName, findCatalogColor, type FilamentDto, type StockStatus } from '../../contract';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { SelectAllCheckbox, SelectCheckbox, useSelection, type Selection } from '../../components/bulk';
@@ -52,7 +52,10 @@ function SpoolCard({
     fn?.();
   };
   const pct = s.initialWeightGrams > 0 ? Math.round((s.currentStockGrams / s.initialWeightGrams) * 100) : 0;
-  const subtitle = [s.materialType, s.color, s.brand].filter(Boolean).join(' · ');
+  // Com o nome automático («PLA Matte Plum — Bobina 2»), o tipo e a cor já estão no título.
+  const catalogColor = findCatalogColor(s.colorCode);
+  const autoNamed = !!catalogColor && s.name.startsWith(catalogSpoolName(catalogColor));
+  const subtitle = [!autoNamed && s.materialType, !autoNamed && s.color, s.colorCode, s.brand].filter(Boolean).join(' · ');
 
   return (
     <Card sx={{ p: 2.5, opacity: s.isActive ? 1 : 0.65, ...(selection.has(s.id) && { borderColor: 'primary.main', boxShadow: (t) => `0 0 0 1px ${t.palette.primary.main}` }) }}>
@@ -63,7 +66,7 @@ function SpoolCard({
           </Box>
           <ColorDot hex={s.colorHex} size={22} title={s.color ?? undefined} />
           <Box sx={{ minWidth: 0 }}>
-          <Typography sx={{ fontWeight: 600 }} noWrap>
+          <Typography sx={{ fontWeight: 600, lineHeight: 1.3, overflowWrap: 'anywhere' }}>
             {s.name}
           </Typography>
           <Typography variant="caption" sx={{ fontSize: '0.8125rem' }} noWrap component="div">
@@ -135,7 +138,7 @@ export function FilamentsPage() {
   const filtered = useMemo(() => {
     const q = search.trim().toLocaleLowerCase('pt-PT');
     return (data ?? []).filter((f) => {
-      if (q && ![f.name, f.brand, f.materialType, f.color].some((v) => v?.toLocaleLowerCase('pt-PT').includes(q))) return false;
+      if (q && ![f.name, f.brand, f.materialType, f.color, f.colorCode].some((v) => v?.toLocaleLowerCase('pt-PT').includes(q))) return false;
       if (material !== 'all' && f.materialType !== material) return false;
       if (stock === 'inactive') return !f.isActive;
       if (stock !== 'all' && f.stockStatus !== stock) return false;
@@ -184,7 +187,7 @@ export function FilamentsPage() {
               <TextField
                 size="small"
                 fullWidth
-                placeholder="Pesquisar por nome, marca, material ou cor…"
+                placeholder="Pesquisar por nome, marca, material, cor ou código…"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 slotProps={{

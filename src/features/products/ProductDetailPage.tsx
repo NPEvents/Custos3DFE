@@ -117,6 +117,11 @@ export function ProductDetailPage() {
             <KeyValueRow label="Custo da máquina" hint="horas × custo máquina/hora" value={formatCents(p.machineCostCents)} />
             <KeyValueRow label="Custo da mão de obra" hint="(min ÷ 60) × €/h" value={formatCents(p.laborCostCents)} />
             <KeyValueRow label="Custo adicional" value={formatCents(p.additionalCostCents)} />
+            <KeyValueRow
+              label="Extras"
+              hint={p.extras.map((e) => (e.quantity === 1 ? e.name : `${formatNumber(e.quantity, 0, 4)}× ${e.name}`)).join(', ') || undefined}
+              value={formatCents(p.extrasCostCents)}
+            />
             <KeyValueRow label="Custo total" hint="soma das parcelas" value={formatCents(p.totalCostCents)} strong last />
           </SectionCard>
 

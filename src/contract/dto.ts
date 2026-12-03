@@ -1,5 +1,6 @@
 // ⚠️ Ficheiro gerado por `npm run sync-contract` a partir de backend/src/contract. Não editar aqui.
 /** Tipos das respostas da API (JSON). */
+import type { OrderItemExtra, ProductExtra } from './extras.js';
 import type { ContactSource, MovementType, OrderStatus, PrintStatus, StockStatus } from './schemas.js';
 
 export interface ApiErrorBody {
@@ -44,6 +45,8 @@ export interface FilamentDto {
   materialType: string | null;
   color: string | null;
   colorHex: string | null;
+  /** Código (SKU) do catálogo Bambu Lab; null nas bobinas anteriores ao catálogo. */
+  colorCode: string | null;
   pricePerKgCents: number;
   efficiencyFactor: number;
   initialWeightGrams: number;
@@ -66,6 +69,18 @@ export interface StockMovementDto {
   reason: string | null;
   balanceAfterGrams: number;
   createdAt: string;
+}
+
+export interface CostDto {
+  id: string;
+  name: string;
+  quantity: number;
+  store: string | null;
+  totalCents: number;
+  /** Preço por unidade em cêntimos, com casas decimais. */
+  unitCostCents: number;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface ProductSnapshotDto {
@@ -94,6 +109,8 @@ export interface ProductCalculationDto {
   machineCostCents: number;
   laborCostCents: number;
   additionalCostCents: number;
+  /** Soma dos extras, arredondada ao cêntimo. */
+  extrasCostCents: number;
   totalCostCents: number;
   suggestedSaleWithoutVatCents: number;
   suggestedSaleWithVatCents: number;
@@ -109,6 +126,7 @@ export interface ProductDto extends ProductCalculationDto {
   printHours: number;
   printMinutes: number;
   laborMinutes: number;
+  extras: ProductExtra[];
   actualSalePriceCents: number | null;
   printStatus: PrintStatus;
   notes: string | null;
@@ -156,6 +174,8 @@ export interface DashboardSummaryDto {
   productCount: number;
   totalCostCents: number;
   totalSalesCents: number;
+  /** Custo total = custos + impressoras + filamentos + produção. */
+  overallCost: { costsCents: number; printersCents: number; filamentsCents: number; productionCents: number; totalCents: number };
   statusCounts: Record<PrintStatus, number>;
   recentProducts: ProductDto[];
   spools: FilamentDto[];
@@ -179,6 +199,8 @@ export interface OrderItemDto {
   /** Preço atual do produto no catálogo (para mostrar desconto/acréscimo). null se o produto já não existir. */
   catalogPriceCents: number | null;
   lineTotalCents: number;
+  /** Extras do produto nesta encomenda (os não incluídos já estão descontados em unitCostCents). */
+  extras: OrderItemExtra[];
   printed: boolean;
   printedAt: string | null;
 }
@@ -237,6 +259,7 @@ export interface CatalogProductDto {
   /** Preço por omissão: venda praticada ou, se não houver, preço sugerido com IVA. */
   priceCents: number;
   costCents: number;
+  extras: ProductExtra[];
   spoolName: string;
   spoolColorHex: string | null;
 }

@@ -9,6 +9,7 @@
  *  - Fatores (eficiência, buffer) e €/kWh como números decimais.
  */
 import { z } from 'zod';
+import { findCatalogColor } from './filament-catalog.js';
 
 export const PRINT_STATUSES = ['pending', 'successful', 'failed'] as const;
 export type PrintStatus = (typeof PRINT_STATUSES)[number];
@@ -113,7 +114,12 @@ const filamentBase = {
   brand: optionalText(80),
   materialType: optionalText(40),
   color: optionalText(40),
-  /** Cor visual da bobina (#RRGGBB), escolhida no color picker. */
+  /**
+   * Código (SKU) do catálogo Bambu Lab. Quando indicado, o servidor preenche a partir dele a marca,
+   * o tipo, o nome da cor e o HEX. null = bobina anterior ao catálogo, que mantém os seus valores.
+   */
+  colorCode: optionalText(20).refine((v) => v === null || !!findCatalogColor(v), 'Código de cor desconhecido.'),
+  /** Cor visual da bobina (#RRGGBB). */
   colorHex: z
     .string()
     .trim()
@@ -152,6 +158,40 @@ export const stockMovementInputSchema = z
 export type StockMovementInput = z.input<typeof stockMovementInputSchema>;
 
 // ---------------------------------------------------------------------------
+// Custos (material de apoio às impressões: sacas, caixas, cola, velas…)
+// ---------------------------------------------------------------------------
+
+export const costInputSchema = z.object({
+  name: trimmed('O nome', 120),
+  quantity: z
+    .number({ error: 'Indique a quantidade comprada.' })
+    .gt(0, 'A quantidade tem de ser maior que zero.')
+    .max(1_000_000, 'Quantidade demasiado elevada.')
+    .refine((v) => maxDecimals(v, 2), 'No máximo 2 casas decimais.'),
+  /** Onde foi comprado (texto livre). */
+  store: optionalText(200),
+  /** Valor final pago pela quantidade toda. */
+  totalCents: money('O valor final'),
+});
+export type CostInput = z.input<typeof costInputSchema>;
+
+/** Extras de um produto (custos associados). */
+const extrasField = z
+  .array(
+    z.object({
+      costId: z.uuid('Extra inválido.'),
+      quantity: z
+        .number({ error: 'Quantidade do extra inválida.' })
+        .gt(0, 'A quantidade do extra tem de ser maior que zero.')
+        .max(10_000, 'Quantidade do extra demasiado elevada.')
+        .refine((v) => maxDecimals(v, 4), 'Quantidade do extra: no máximo 4 casas decimais.'),
+    }),
+  )
+  .max(50, 'Máximo de 50 extras.')
+  .refine((v) => new Set(v.map((e) => e.costId)).size === v.length, 'Cada extra só pode ser adicionado uma vez.')
+  .default([]);
+
+// ---------------------------------------------------------------------------
 // Produtos
 // ---------------------------------------------------------------------------
 
@@ -164,6 +204,7 @@ const productFields = {
   printHours: z.number().int('As horas têm de ser um número inteiro.').min(0, 'As horas não podem ser negativas.').max(10_000),
   printMinutes: z.number().int('Os minutos têm de ser um número inteiro.').min(0, 'Minutos entre 0 e 59.').max(59, 'Minutos entre 0 e 59.'),
   additionalCostCents: money('O custo adicional').default(0),
+  extras: extrasField,
   laborMinutes: z.number().int('Minutos inteiros.').min(0, 'O tempo de mão de obra não pode ser negativo.').max(100_000).default(0),
   actualSalePriceCents: money('O preço de venda').nullish().transform((v) => v ?? null),
 };
@@ -267,6 +308,8 @@ export const orderItemInputSchema = z.object({
   unitPriceCents: money('O preço'),
   /** Valor final da linha (ex.: com desconto). Quando indicado, o preço unitário é calculado a partir dele. */
   lineTotalCents: money('O valor final').nullish(),
+  /** Extras do produto que esta encomenda não leva (ids dos custos): são descontados no custo da linha. */
+  excludedExtras: z.array(z.uuid()).max(50).default([]),
 });
 export type OrderItemInput = z.input<typeof orderItemInputSchema>;
 

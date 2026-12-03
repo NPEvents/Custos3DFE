@@ -1,3 +1,4 @@
+import AccountBalanceWalletOutlined from '@mui/icons-material/AccountBalanceWalletOutlined';
 import AddRounded from '@mui/icons-material/AddRounded';
 import CheckCircleOutlineRounded from '@mui/icons-material/CheckCircleOutlineRounded';
 import EuroRounded from '@mui/icons-material/EuroRounded';
@@ -39,10 +40,16 @@ export function DashboardPage() {
       {error && <ErrorState message={errorMessage(error)} onRetry={() => refetch()} />}
       {data && (
         <Stack spacing={2.5}>
-          <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr 1fr', md: 'repeat(3, 1fr)', xl: 'repeat(6, 1fr)' } }}>
+          <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: 'repeat(2, 1fr)', md: 'repeat(12, 1fr)' } }}>
             {[
               { label: 'Produtos registados', value: String(data.productCount), hint: 'Total de impressões registadas', icon: <ViewInArOutlined fontSize="small" /> },
-              { label: 'Custo acumulado', value: formatCents(data.totalCostCents), hint: 'Soma dos custos de produção', icon: <LayersOutlined fontSize="small" /> },
+              { label: 'Custo de produção', value: formatCents(data.totalCostCents), hint: 'Soma dos custos de produção', icon: <LayersOutlined fontSize="small" /> },
+              {
+                label: 'Custo total',
+                value: formatCents(data.overallCost.totalCents),
+                hint: `Custos ${formatCents(data.overallCost.costsCents)} · Máquinas ${formatCents(data.overallCost.printersCents)} · Filamentos ${formatCents(data.overallCost.filamentsCents)} · Produção ${formatCents(data.overallCost.productionCents)}`,
+                icon: <AccountBalanceWalletOutlined fontSize="small" />,
+              },
               { label: 'Total de vendas', value: formatCents(data.totalSalesCents), hint: 'Preços de venda praticados', icon: <EuroRounded fontSize="small" /> },
               {
                 label: 'Bem-sucedidas',
@@ -53,8 +60,9 @@ export function DashboardPage() {
               },
               { label: 'Falhadas', value: String(data.statusCounts.failed), hint: 'Impressões sem sucesso', icon: <HighlightOffRounded fontSize="small" />, color: tokens.error },
               { label: 'Pendentes', value: String(data.statusCounts.pending), hint: 'Ainda por concluir', icon: <ScheduleRounded fontSize="small" />, color: tokens.warning },
-            ].map((t) => (
-              <Card key={t.label} sx={{ p: 2.5 }}>
+            ].map((t, i) => (
+              // 1.ª linha: 4 indicadores de produção e valores; 2.ª linha: 3 estados de impressão
+              <Card key={t.label} sx={{ p: 2.5, minWidth: 0, gridColumn: { xs: i === 6 ? 'span 2' : 'auto', md: i < 4 ? 'span 3' : 'span 4' } }}>
                 <StatTile {...t} />
               </Card>
             ))}

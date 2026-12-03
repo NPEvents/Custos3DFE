@@ -25,6 +25,7 @@ import { centsOr, centsToInputText, eurosTextToCents, formatCents, formatDuratio
 import { api, ApiError, errorMessage } from '../../services/api';
 import { tokens } from '../../theme/theme';
 import { CalcSummary } from './CalcSummary';
+import { ExtrasField, extraQty, type ExtraLine } from './ExtrasField';
 import { ImageField } from './ImageField';
 
 interface Form {
@@ -41,6 +42,7 @@ interface Form {
   notes: string;
   imageRef: string;
   modelUrl: string;
+  extras: ExtraLine[];
 }
 
 const emptyForm: Form = {
@@ -57,6 +59,7 @@ const emptyForm: Form = {
   notes: '',
   imageRef: '',
   modelUrl: '',
+  extras: [],
 };
 
 const fromProduct = (p: ProductDto): Form => ({
@@ -73,6 +76,7 @@ const fromProduct = (p: ProductDto): Form => ({
   notes: p.notes ?? '',
   imageRef: p.imageRef ?? '',
   modelUrl: p.modelUrl ?? '',
+  extras: p.extras.map((e) => ({ ...e, quantity: toInputText(e.quantity) })),
 });
 
 const int = (s: string) => {
@@ -96,6 +100,7 @@ function toPayload(f: Form) {
     notes: f.notes || null,
     imageRef: f.imageRef.trim() || null,
     modelUrl: f.modelUrl.trim() || null,
+    extras: f.extras.map((e) => ({ costId: e.costId, quantity: extraQty(e) })),
   };
 }
 
@@ -146,7 +151,7 @@ export function ProductFormPage() {
   const selectedPrinter = printers.data?.find((p) => p.id === form.printerId);
 
   // Pré-visualização no backend (debounce + cancelamento de pedidos antigos)
-  const previewKey = JSON.stringify([form.spoolId, form.printerId, form.grams, form.hours, form.minutes, form.additional, form.laborMinutes, form.salePrice, recalculate]);
+  const previewKey = JSON.stringify([form.spoolId, form.printerId, form.grams, form.hours, form.minutes, form.additional, form.laborMinutes, form.salePrice, form.extras, recalculate]);
   useEffect(() => {
     const p = toPayload(form);
     const grams = parseDecimal(form.grams) ?? 0;
@@ -159,6 +164,7 @@ export function ProductFormPage() {
       grams < 0 ||
       [p.printHours, p.printMinutes, p.laborMinutes].some((n) => Number.isNaN(n) || n < 0) ||
       p.printMinutes > 59 ||
+      p.extras.some((x) => !(x.quantity > 0)) ||
       Number.isNaN(additional) ||
       additional < 0 ||
       (sale !== null && (Number.isNaN(sale) || sale < 0))
@@ -177,6 +183,7 @@ export function ProductFormPage() {
             printHours: p.printHours,
             printMinutes: p.printMinutes,
             additionalCostCents: additional,
+            extras: p.extras,
             laborMinutes: p.laborMinutes,
             actualSalePriceCents: sale,
             productId: id ?? null,
@@ -351,7 +358,7 @@ export function ProductFormPage() {
 
           <SectionCard title="Custos adicionais">
             <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' } }}>
-              <DecimalField label="Custo adicional (€)" placeholder="0,00" {...field('additional', 'additionalCostCents', 'Peças, embalagem, pós-processamento')} />
+              <DecimalField label="Custo adicional (€)" placeholder="0,00" {...field('additional', 'additionalCostCents', 'Valor avulso, que não esteja em Custos')} />
               <FormField
                 label="Tempo de mão de obra (min)"
                 placeholder="0"
@@ -359,6 +366,10 @@ export function ProductFormPage() {
                 slotProps={{ htmlInput: { inputMode: 'numeric' } }}
               />
             </Box>
+          </SectionCard>
+
+          <SectionCard title="Extras" subtitle="Material dos Custos usado neste produto: saca, vela, argola, cola…">
+            <ExtrasField value={form.extras} onChange={(extras) => setForm((f) => ({ ...f, extras }))} useCurrentPrices={recalculate} error={errors.extras} />
           </SectionCard>
 
           <SectionCard title="Resultado da impressão">
