@@ -97,6 +97,7 @@ const toggleExtra = (l: Line, costId: string): Partial<Line> => ({
   excluded: l.excluded.includes(costId) ? l.excluded.filter((x) => x !== costId) : [...l.excluded, costId],
   price: !hasTotal(l) && priceOf(l) === defaultPrice(l) ? '' : l.price,
 });
+/** Só há colunas quando o cartão tem largura para elas (depende do menu e do resumo ao lado, não só do ecrã). */
 const COLUMNS = '44px minmax(0,1fr) 124px 124px 124px 40px';
 
 export function OrderFormPage() {
@@ -306,15 +307,15 @@ export function OrderFormPage() {
                 <Typography variant="body2">Ainda não adicionou produtos.</Typography>
               </Stack>
             ) : (
-              <>
-                <Box sx={{ display: { xs: 'none', md: 'grid' }, gap: 1.5, mt: 2.5, gridTemplateColumns: COLUMNS }}>
+              <Box sx={{ containerType: 'inline-size' }}>
+                <Box sx={{ display: { xs: 'none', '@600': 'grid' }, gap: 1.5, mt: 2.5, gridTemplateColumns: COLUMNS }}>
                   {['', 'Produto', 'Quantidade', 'Preço unitário', 'Valor final', ''].map((h, i) => (
                     <Typography key={i} variant="caption" sx={{ fontWeight: 600 }}>
                       {h}
                     </Typography>
                   ))}
                 </Box>
-              <Stack divider={<Divider />} sx={{ mt: { xs: 2, md: 0.5 } }}>
+              <Stack divider={<Divider />} sx={{ mt: { xs: 2, '@600': 0.5 } }}>
                 {lines.map((l) => {
                   const q = qtyOf(l);
                   const unit = priceOf(l);
@@ -323,7 +324,7 @@ export function OrderFormPage() {
                   const lineTotal = totalOf(l);
                   const priceCustom = l.price.trim() !== '' || hasTotal(l);
                   return (
-                    <Box key={l.key} sx={{ display: 'grid', gap: 1.5, py: 1.5, alignItems: 'center', gridTemplateColumns: { xs: '44px 1fr auto', md: COLUMNS } }}>
+                    <Box key={l.key} sx={{ display: 'grid', gap: 1.5, py: 1.5, alignItems: 'center', gridTemplateColumns: { xs: '44px 1fr auto', '@600': COLUMNS } }}>
                       <ProductImage url={l.imageUrl} alt={l.productName} size={44} />
                       <Box sx={{ minWidth: 0 }}>
                         <Typography variant="body2" sx={{ fontWeight: 500, overflowWrap: 'anywhere' }}>
@@ -340,7 +341,7 @@ export function OrderFormPage() {
                       </Box>
 
                       {/* Quantidade */}
-                      <Stack direction="row" sx={{ alignItems: 'center', gridColumn: { xs: '2', md: 'auto' } }}>
+                      <Stack direction="row" sx={{ alignItems: 'center', gridColumn: { xs: '2', '@600': 'auto' } }}>
                         <IconButton size="small" aria-label="Diminuir quantidade" disabled={sold || q <= 1} onClick={() => update(l.key, { quantity: String(Math.max(1, q - 1)) })}>
                           <RemoveRounded fontSize="small" />
                         </IconButton>
@@ -359,8 +360,8 @@ export function OrderFormPage() {
                       </Stack>
 
                       {/* Preço unitário */}
-                      <Box sx={{ gridColumn: { xs: '2 / 4', md: 'auto' } }}>
-                        <Typography variant="caption" sx={{ display: { xs: 'block', md: 'none' } }}>
+                      <Box sx={{ gridColumn: { xs: '2 / 4', '@600': 'auto' } }}>
+                        <Typography variant="caption" sx={{ display: { xs: 'block', '@600': 'none' } }}>
                           Preço unitário
                         </Typography>
                         <TextField
@@ -392,8 +393,8 @@ export function OrderFormPage() {
                       </Box>
 
                       {/* Valor final: escrever aqui calcula o preço unitário */}
-                      <Box sx={{ gridColumn: { xs: '2 / 4', md: 'auto' } }}>
-                        <Typography variant="caption" sx={{ display: { xs: 'block', md: 'none' } }}>
+                      <Box sx={{ gridColumn: { xs: '2 / 4', '@600': 'auto' } }}>
+                        <Typography variant="caption" sx={{ display: { xs: 'block', '@600': 'none' } }}>
                           Valor final
                         </Typography>
                         <TextField
@@ -415,7 +416,7 @@ export function OrderFormPage() {
                         )}
                       </Box>
                       <Tooltip title="Remover da encomenda">
-                        <Box component="span" sx={{ gridColumn: { xs: 3, md: 'auto' }, gridRow: { xs: 1, md: 'auto' } }}>
+                        <Box component="span" sx={{ gridColumn: { xs: 3, '@600': 'auto' }, gridRow: { xs: 1, '@600': 'auto' } }}>
                           <IconButton aria-label={`Remover ${l.productName}`} disabled={sold} onClick={() => remove(l.key)} sx={{ color: 'text.secondary' }}>
                             <DeleteOutlineRounded fontSize="small" />
                           </IconButton>
@@ -459,7 +460,7 @@ export function OrderFormPage() {
                   );
                 })}
               </Stack>
-              </>
+              </Box>
             )}
           </SectionCard>
         </Stack>

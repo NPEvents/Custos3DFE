@@ -1,13 +1,15 @@
 import AddRounded from '@mui/icons-material/AddRounded';
 import DeleteOutlineRounded from '@mui/icons-material/DeleteOutlineRounded';
 import EditOutlined from '@mui/icons-material/EditOutlined';
-import PowerSettingsNewRounded from '@mui/icons-material/PowerSettingsNewRounded';
+import ReplayRounded from '@mui/icons-material/ReplayRounded';
+import TaskAltRounded from '@mui/icons-material/TaskAltRounded';
 import SwapVertRounded from '@mui/icons-material/SwapVertRounded';
 import { Box, Button, ButtonBase, IconButton, MenuItem, Popover, Stack, TextField, Typography } from '@mui/material';
 import { useMutation } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { BulkBar, BulkButton, useBulk, type Selection } from '../../components/bulk';
 import { ColorDot, FilamentColorPicker } from '../../components/color';
+import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { useToast } from '../../components/toast';
 import { DecimalField, FormField } from '../../components/ui';
 import { catalogSpoolName, filamentBulkCreateSchema, filamentBulkUpdateSchema, findCatalogColor, stockMovementInputSchema, type FilamentBulkChanges, type FilamentDto } from '../../contract';
@@ -201,7 +203,7 @@ export function FilamentPurchaseDialog({ open, onClose }: { open: boolean; onClo
 // ---------------------------------------------------------------------------
 
 export function FilamentsBulkBar({ filaments, selection }: { filaments: FilamentDto[]; selection: Selection }) {
-  const [dialog, setDialog] = useState<'movement' | 'edit' | null>(null);
+  const [dialog, setDialog] = useState<'movement' | 'edit' | 'conclude' | null>(null);
   const [edit, setEdit] = useState({ price: '', factor: '', threshold: '' });
   const [move, setMove] = useState({ kind: 'in', qty: '', reason: '' });
   const [errors, setErrors] = useState<FieldErrors>({});
@@ -209,7 +211,7 @@ export function FilamentsBulkBar({ filaments, selection }: { filaments: Filament
   const selected = filaments.filter((f) => selection.has(f.id));
   const close = () => setDialog(null);
   const setActive = (isActive: boolean) =>
-    bulk.mutate({ run: (ids) => api.filaments.bulkUpdate(ids, { isActive }), done: (n) => `${count(n)} ${isActive ? 'ativada' : 'desativada'}${n === 1 ? '' : 's'}.` });
+    bulk.mutate({ run: (ids) => api.filaments.bulkUpdate(ids, { isActive }), done: (n) => `${count(n)} ${isActive ? 'reaberta' : 'concluída'}${n === 1 ? '' : 's'}.` });
 
   const submitEdit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -270,16 +272,20 @@ export function FilamentsBulkBar({ filaments, selection }: { filaments: Filament
           Editar
         </BulkButton>
         {selected.some((f) => !f.isActive) && (
-          <BulkButton startIcon={<PowerSettingsNewRounded />} disabled={bulk.isPending} onClick={() => setActive(true)}>
-            Ativar
+          <BulkButton startIcon={<ReplayRounded />} disabled={bulk.isPending} onClick={() => setActive(true)}>
+            Reabrir
           </BulkButton>
         )}
         {selected.some((f) => f.isActive) && (
-          <BulkButton startIcon={<PowerSettingsNewRounded />} disabled={bulk.isPending} onClick={() => setActive(false)}>
-            Desativar
+          <BulkButton startIcon={<TaskAltRounded />} disabled={bulk.isPending} onClick={() => setDialog('conclude')}>
+            Concluir
           </BulkButton>
         )}
       </BulkBar>
+
+      <ConfirmDialog open={dialog === 'conclude'} title={`Concluir ${count(selected.length)}?`} confirmLabel="Concluir" busy={bulk.isPending} onClose={close} onConfirm={() => setActive(false)}>
+        O stock passa a 0 g e deixam de aparecer ao criar produtos. Se as reabrir, voltam ao stock que tinham.
+      </ConfirmDialog>
 
       <DialogShell open={dialog === 'movement'} onClose={close} busy={bulk.isPending} onSubmit={submitMove} maxWidth="xs" title="Movimento de stock" subtitle={`O mesmo movimento em ${count(selected.length)}.`} actions={actions('Registar movimento')}>
         <Stack spacing={2.5}>

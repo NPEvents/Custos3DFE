@@ -277,12 +277,17 @@ export function FilamentDialog({ open, filament, onClose }: { open: boolean; fil
           />
           <DecimalField label="Aviso de stock baixo (g)" placeholder="100" {...f('lowStockThreshold', 'lowStockThresholdGrams', 'Abaixo deste valor a bobina é sinalizada')} />
         </Box>
+        {filament && (
         <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', px: 2, py: 1, borderRadius: 2.5, border: `1px solid ${tokens.border}`, bgcolor: 'background.paper' }}>
           <Typography component="label" htmlFor="spool-active" variant="body2">
-            Bobina ativa
+            Bobina concluída
+            <Typography variant="caption" component="span" sx={{ display: 'block' }}>
+              O stock passa a 0 g. Se a reabrir, volta ao que tinha.
+            </Typography>
           </Typography>
-          <Switch id="spool-active" checked={form.isActive} onChange={(e) => setForm((s) => ({ ...s, isActive: e.target.checked }))} />
+          <Switch id="spool-active" checked={!form.isActive} onChange={(e) => setForm((s) => ({ ...s, isActive: !e.target.checked }))} />
         </Stack>
+        )}
       </Stack>
     </DialogShell>
   );
@@ -402,7 +407,7 @@ export function StockMovementDialog({ filament, onClose }: { filament: FilamentD
 export function StockHistoryDialog({ filament, onClose }: { filament: FilamentDto | null; onClose: () => void }) {
   const { data, isLoading } = useMovements(filament?.id ?? null);
   return (
-    <DialogShell open={!!filament} onClose={onClose} title="Histórico de stock" subtitle={filament?.name}>
+    <DialogShell open={!!filament} onClose={onClose} title="Histórico de stock" subtitle={filament && (filament.isActive ? filament.name : `${filament.name} · concluída, stock atual 0 g`)}>
       {isLoading && <LoadingState />}
       {data && (
         <Stack divider={<Divider />} sx={{ pb: 1 }}>

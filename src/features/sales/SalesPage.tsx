@@ -329,7 +329,7 @@ export function SalesPage() {
                           <TableCell className="tabular" sx={{ color: 'text.secondary', whiteSpace: 'nowrap' }}>
                             {o.soldAt ? formatDate(o.soldAt) : '—'}
                           </TableCell>
-                          <TableCell sx={{ maxWidth: 260 }}>
+                          <TableCell sx={{ maxWidth: { xs: 200, xl: 260 } }}>
                             <Typography variant="body2" noWrap title={o.items.map((i) => `${i.quantity}× ${i.productName}`).join(', ')}>
                               {o.items.map((i) => (i.quantity > 1 ? `${i.quantity}× ${i.productName}` : i.productName)).join(', ')}
                             </Typography>

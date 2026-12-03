@@ -324,7 +324,8 @@ export function ProductsPage() {
               <TableContainer>
                 <Table
                   aria-label="Lista de produtos"
-                  sx={{ minWidth: 980, '& th': { whiteSpace: 'normal', lineHeight: 1.3 }, '& th, & td': { px: 0.6 }, '& th:first-of-type, & td:first-of-type': { pl: 1 }, '& th:last-of-type, & td:last-of-type': { pr: 1.5 } }}
+                  sx={{ minWidth: 980, '& th': { whiteSpace: 'normal', lineHeight: 1.3 }, '& th, & td': { px: 0.6 }, '& th:first-of-type, & td:first-of-type': { pl: 1 }, // As ações ficam sempre visíveis, mesmo quando a tabela precisa de scroll
+                    '& th:last-of-type, & td:last-of-type': { position: 'sticky', right: 0, zIndex: 1, bgcolor: 'background.paper', pr: 1 } }}
                 >
                   <TableHead>
                     <TableRow>
@@ -355,7 +356,7 @@ export function ProductsPage() {
                         <TableCell padding="checkbox" onClick={(e) => e.stopPropagation()}>
                           <SelectCheckbox selection={selection} id={p.id} label={p.name} />
                         </TableCell>
-                        <TableCell sx={{ fontWeight: 600, minWidth: 170, maxWidth: 280 }}>
+                        <TableCell sx={{ fontWeight: 600, minWidth: { xs: 150, xl: 170 }, maxWidth: 280 }}>
                           <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
                             <ProductImage url={p.imageUrl} alt={p.name} size={36} />
                             <Link to={`/produtos/${p.id}`} onClick={(e) => e.stopPropagation()} style={{ color: 'inherit', textDecoration: 'none' }}>
@@ -363,7 +364,7 @@ export function ProductsPage() {
                             </Link>
                           </Stack>
                         </TableCell>
-                        <TableCell sx={{ maxWidth: 150 }}>
+                        <TableCell sx={{ maxWidth: { xs: 105, xl: 150 } }}>
                           <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', minWidth: 0 }}>
                             <ColorDot hex={p.spool.colorHex} size={12} />
                             <Typography variant="body2" noWrap>

@@ -74,28 +74,33 @@ export function ProductDetailPage() {
       <Box sx={{ display: 'grid', gap: 2.5, gridTemplateColumns: { xs: '1fr', lg: 'minmax(0, 1fr) 460px' }, alignItems: 'start' }}>
         <Stack spacing={2.5} sx={{ minWidth: 0 }}>
           <SectionCard title="Dados de entrada">
-            <Box sx={{ display: 'grid', columnGap: 5, gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' } }}>
+            <Box sx={{ containerType: 'inline-size' }}>
+            <Box sx={{ display: 'grid', columnGap: 5, gridTemplateColumns: { xs: 'minmax(0, 1fr)', '@500': 'repeat(2, minmax(0, 1fr))' } }}>
               <Box>
                 <KeyValueRow
-                  label="Filamento / bobina"
+                  label="Bobina"
+                  textValue
                   value={
                     <Stack direction="row" spacing={1} component="span" sx={{ alignItems: 'center', justifyContent: 'flex-end' }}>
                       <ColorDot hex={p.spool.colorHex} title={p.spool.color ?? undefined} />
-                      <span>{p.spool.name}</span>
+                      <Box component="span" sx={{ minWidth: 0 }}>
+                        {p.spool.name}
+                      </Box>
                     </Stack>
                   }
                 />
-                <KeyValueRow label="Material" value={[p.spool.materialType, p.spool.color].filter(Boolean).join(' · ') || '—'} />
+                <KeyValueRow textValue label="Material" value={[p.spool.materialType, p.spool.color].filter(Boolean).join(' · ') || '—'} />
                 <KeyValueRow label="Gramas consumidas" value={formatGrams(p.filamentGrams)} />
-                <KeyValueRow label="Impressora" value={p.printer.name} last />
+                <KeyValueRow textValue label="Impressora" value={p.printer.name} last />
               </Box>
               <Box>
-                <Divider sx={{ display: { md: 'none' } }} />
+                <Divider sx={{ display: { '@500': 'none' } }} />
                 <KeyValueRow label="Duração" value={formatDuration(duration)} />
                 <KeyValueRow label="Mão de obra" value={`${p.laborMinutes} min`} />
                 <KeyValueRow label="Custo adicional" value={formatCents(p.additionalCostCents)} />
-                <KeyValueRow label="Estado da impressão" value={<PrintStatusMenu productId={p.id} status={p.printStatus} />} last />
+                <KeyValueRow label="Estado" value={<PrintStatusMenu productId={p.id} status={p.printStatus} />} last />
               </Box>
+            </Box>
             </Box>
             {p.modelUrl && (
               <Button variant="outlined" size="small" startIcon={<OpenInNewRounded />} component="a" href={p.modelUrl} target="_blank" rel="noopener noreferrer" sx={{ mt: 2 }}>

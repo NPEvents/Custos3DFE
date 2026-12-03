@@ -274,7 +274,7 @@ export function ProductFormPage() {
         <Alert severity="info" sx={{ mb: 2.5, borderRadius: 3 }}>
           Para registar um produto precisa de pelo menos {noPrinters && <Link to="/parametros/impressoras">uma impressora ativa</Link>}
           {noPrinters && noSpools && ' e '}
-          {noSpools && <Link to="/parametros/filamentos">uma bobina ativa com stock</Link>}.
+          {noSpools && <Link to="/parametros/filamentos">uma bobina com stock</Link>}.
         </Alert>
       )}
 
@@ -312,7 +312,7 @@ export function ProductFormPage() {
                       </Box>
                       {spoolLabel(s)}
                       {s.currentStockGrams <= 0 && !isCurrent ? ' (esgotada)' : ''}
-                      {!s.isActive ? ' (inativa)' : ''}
+                      {!s.isActive ? ' (concluída)' : ''}
                     </MenuItem>
                   );
                 })}

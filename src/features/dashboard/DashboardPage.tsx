@@ -147,7 +147,7 @@ export function DashboardPage() {
                     Stock de filamentos
                   </Typography>
                   <Typography variant="subtitle2" sx={{ mt: 0.5 }}>
-                    Bobinas ativas
+                    Bobinas por concluir
                   </Typography>
                 </Box>
                 <Button size="small" component={Link} to="/parametros/filamentos" sx={{ color: 'text.primary' }}>
@@ -156,7 +156,7 @@ export function DashboardPage() {
               </Stack>
               {data.spools.length === 0 ? (
                 <Typography variant="body2" color="text.secondary" sx={{ py: 2 }}>
-                  Nenhuma bobina ativa.{' '}
+                  Nenhuma bobina por concluir.{' '}
                   <Link to="/parametros/filamentos" style={{ color: tokens.primary, fontWeight: 600 }}>
                     Criar bobina
                   </Link>

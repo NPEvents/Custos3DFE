@@ -73,6 +73,7 @@ export function KeyValueRow({
   strong,
   last,
   muted,
+  textValue,
 }: {
   label: ReactNode;
   hint?: ReactNode;
@@ -80,11 +81,13 @@ export function KeyValueRow({
   strong?: boolean;
   last?: boolean;
   muted?: boolean;
+  /** O valor é texto livre (nomes): pode partir em várias linhas e a etiqueta fica inteira. */
+  textValue?: boolean;
 }) {
   return (
     <>
       <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', py: 1.25, gap: 2 }}>
-        <Typography variant="body2" sx={{ color: muted ? 'text.secondary' : 'text.secondary', minWidth: 0 }}>
+        <Typography variant="body2" sx={{ color: muted ? 'text.secondary' : 'text.secondary', ...(textValue ? { flexShrink: 0 } : { minWidth: 0, overflowWrap: 'anywhere' }) }}>
           {label}
           {hint && (
             <Typography component="span" variant="caption" sx={{ ml: 1, display: { xs: 'none', sm: 'inline' } }}>
@@ -95,7 +98,7 @@ export function KeyValueRow({
         <Typography
           className="tabular"
           variant="body2"
-          sx={{ fontWeight: strong ? 600 : 500, fontSize: strong ? '1.05rem' : undefined, textAlign: 'right', flexShrink: 0 }}
+          sx={{ fontWeight: strong ? 600 : 500, fontSize: strong ? '1.05rem' : undefined, textAlign: 'right', ...(textValue ? { minWidth: 0, overflowWrap: 'anywhere' } : { flexShrink: 0 }) }}
         >
           {value}
         </Typography>

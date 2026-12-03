@@ -31,7 +31,7 @@ export function OrderDetailPage() {
     <>
       <PageHeader
         title={
-          <Stack direction="row" spacing={1.5} component="span" sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+          <Stack direction="row" spacing={1.5} useFlexGap component="span" sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
             <span>Encomenda {formatOrderNumber(o.number)}</span>
             <OrderStatusChip status={o.status} />
           </Stack>
@@ -97,7 +97,7 @@ export function OrderDetailPage() {
 
         <Stack spacing={2.5}>
           <SectionCard title="Cliente">
-            <KeyValueRow label="Nome" value={o.customerName} />
+            <KeyValueRow textValue label="Nome" value={o.customerName} />
             <KeyValueRow label="Fonte de contacto" value={<ContactSourceLabel source={o.contactSource} />} />
             <KeyValueRow label="Data da encomenda" value={formatYmd(o.orderDate)} last={!o.notes} />
             {o.notes && (

@@ -3,17 +3,19 @@ import EditOutlined from '@mui/icons-material/EditOutlined';
 import HistoryRounded from '@mui/icons-material/HistoryRounded';
 import LayersOutlined from '@mui/icons-material/LayersOutlined';
 import MoreHorizRounded from '@mui/icons-material/MoreHorizRounded';
-import PowerSettingsNewRounded from '@mui/icons-material/PowerSettingsNewRounded';
+import ReplayRounded from '@mui/icons-material/ReplayRounded';
+import TaskAltRounded from '@mui/icons-material/TaskAltRounded';
 import SearchRounded from '@mui/icons-material/SearchRounded';
 import ShoppingCartOutlined from '@mui/icons-material/ShoppingCartOutlined';
 import SwapVertRounded from '@mui/icons-material/SwapVertRounded';
-import { Box, Button, Card, Divider, IconButton, InputAdornment, Menu, MenuItem, Stack, TextField, Typography } from '@mui/material';
+import { Box, Button, Card, Chip, Divider, IconButton, InputAdornment, Menu, MenuItem, Stack, TextField, Typography } from '@mui/material';
 import { catalogSpoolName, findCatalogColor, type FilamentDto, type StockStatus } from '../../contract';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { SelectAllCheckbox, SelectCheckbox, useSelection, type Selection } from '../../components/bulk';
 import { ColorDot } from '../../components/color';
 import { StockBar, StockStatusChip } from '../../components/status';
+import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { useToast } from '../../components/toast';
 import { EmptyState, ErrorState, LoadingState, PageHeader } from '../../components/ui';
 import { keys, useFilaments } from '../../hooks/queries';
@@ -36,6 +38,7 @@ function SpoolCard({
   onHistory: () => void;
 }) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const [confirmDone, setConfirmDone] = useState(false);
   const qc = useQueryClient();
   const toast = useToast();
   const toggle = useMutation({
@@ -43,7 +46,8 @@ function SpoolCard({
     onSuccess: (r) => {
       qc.invalidateQueries({ queryKey: keys.filaments });
       qc.invalidateQueries({ queryKey: keys.dashboard });
-      toast.success(r.isActive ? 'Bobina ativada.' : 'Bobina desativada.');
+      setConfirmDone(false);
+      toast.success(r.isActive ? 'Bobina reaberta.' : 'Bobina concluída.');
     },
     onError: (e) => toast.error(errorMessage(e)),
   });
@@ -69,9 +73,9 @@ function SpoolCard({
           <Typography sx={{ fontWeight: 600, lineHeight: 1.3, overflowWrap: 'anywhere' }}>
             {s.name}
           </Typography>
-          <Typography variant="caption" sx={{ fontSize: '0.8125rem' }} noWrap component="div">
+          <Typography variant="caption" sx={{ fontSize: '0.8125rem', overflowWrap: 'anywhere' }} component="div">
             {subtitle || 'Sem material/cor'}
-            {!s.isActive && ' · Inativa'}
+            {!s.isActive && ' · Concluída'}
           </Typography>
           </Box>
         </Stack>
@@ -82,20 +86,27 @@ function SpoolCard({
           <MenuItem onClick={close(onEdit)}>
             <EditOutlined fontSize="small" /> Editar
           </MenuItem>
-          <MenuItem onClick={close(onMovement)}>
+          <MenuItem onClick={close(onMovement)} disabled={!s.isActive}>
             <SwapVertRounded fontSize="small" /> Movimento de stock
           </MenuItem>
           <MenuItem onClick={close(onHistory)}>
             <HistoryRounded fontSize="small" /> Histórico
           </MenuItem>
           <Divider />
-          <MenuItem onClick={close(() => toggle.mutate())}>
-            <PowerSettingsNewRounded fontSize="small" /> {s.isActive ? 'Desativar bobina' : 'Ativar bobina'}
+          <MenuItem onClick={close(() => (s.isActive ? setConfirmDone(true) : toggle.mutate()))}>
+            {s.isActive ? <TaskAltRounded fontSize="small" /> : <ReplayRounded fontSize="small" />} {s.isActive ? 'Marcar como concluída' : 'Reabrir bobina'}
           </MenuItem>
         </Menu>
+        <ConfirmDialog open={confirmDone} title="Marcar bobina como concluída?" confirmLabel="Sim, está concluída" busy={toggle.isPending} onClose={() => setConfirmDone(false)} onConfirm={() => toggle.mutate()}>
+          <b>«{s.name}»</b> passa a 0 g (tem {formatGrams(s.currentStockGrams)}) e deixa de aparecer ao criar produtos. Se a reabrir, volta ao stock que tinha.
+        </ConfirmDialog>
       </Stack>
       <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', mt: 1.5 }}>
-        <StockStatusChip status={s.stockStatus} />
+        {s.isActive ? (
+          <StockStatusChip status={s.stockStatus} />
+        ) : (
+          <Chip size="small" variant="outlined" icon={<TaskAltRounded />} label="Concluída" />
+        )}
         <Typography variant="body2" color="text.secondary" className="tabular">
           {formatCents(s.pricePerKgCents)}/kg
         </Typography>
@@ -137,11 +148,15 @@ export function FilamentsPage() {
   const materials = useMemo(() => [...new Set((data ?? []).map((f) => f.materialType).filter((m): m is string => !!m))].sort(), [data]);
   const filtered = useMemo(() => {
     const q = search.trim().toLocaleLowerCase('pt-PT');
-    return (data ?? []).filter((f) => {
+    // Por concluir primeiro, das mais recentes para as mais antigas; as concluídas ficam no fim.
+    const sorted = [...(data ?? [])].sort(
+      (a, b) => Number(b.isActive) - Number(a.isActive) || b.createdAt.localeCompare(a.createdAt) || a.name.localeCompare(b.name, 'pt-PT', { numeric: true }),
+    );
+    return sorted.filter((f) => {
       if (q && ![f.name, f.brand, f.materialType, f.color, f.colorCode].some((v) => v?.toLocaleLowerCase('pt-PT').includes(q))) return false;
       if (material !== 'all' && f.materialType !== material) return false;
       if (stock === 'inactive') return !f.isActive;
-      if (stock !== 'all' && f.stockStatus !== stock) return false;
+      if (stock !== 'all' && (!f.isActive || f.stockStatus !== stock)) return false;
       return true;
     });
   }, [data, search, material, stock]);
@@ -214,7 +229,7 @@ export function FilamentsPage() {
                 <MenuItem value="available">Disponível</MenuItem>
                 <MenuItem value="low">Stock baixo</MenuItem>
                 <MenuItem value="empty">Esgotado</MenuItem>
-                <MenuItem value="inactive">Inativas</MenuItem>
+                <MenuItem value="inactive">Concluídas</MenuItem>
               </TextField>
             </Stack>
           </Card>
