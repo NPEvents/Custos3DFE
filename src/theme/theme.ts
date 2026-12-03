@@ -101,6 +101,10 @@ export const theme = createTheme({
       styleOverrides: { paper: { borderRadius: 14, backgroundColor: tokens.bg } },
     },
     MuiDialogTitle: { styleOverrides: { root: { fontSize: '1.25rem', fontWeight: 600, paddingBottom: 4 } } },
+    // Lista de sugestões: contorno e sombra para se distinguir do resto do ecrã
+    MuiAutocomplete: {
+      styleOverrides: { paper: { border: '1px solid #c9ced6', boxShadow: '0 12px 32px rgba(16,24,40,0.18)', borderRadius: 10, marginTop: 6, marginBottom: 6 }, listbox: { padding: 0 } },
+    },
     MuiMenu: { styleOverrides: { paper: { border: `1px solid ${tokens.border}`, boxShadow: '0 8px 24px rgba(16,24,40,0.08)', borderRadius: 10 } } },
     MuiMenuItem: {
       styleOverrides: {

@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import type { CatalogProductDto } from '../contract';
 import { formatCents } from '../lib/format';
 import { api } from '../services/api';
+import { tokens } from '../theme/theme';
 import { ColorDot } from './color';
 import { ProductImage } from './ProductImage';
 
@@ -69,7 +70,7 @@ export function ProductSearch({
       renderOption={(props, o) => {
         const { key, ...rest } = props as typeof props & { key: string };
         return (
-          <Box component="li" key={key} {...rest} sx={{ display: 'flex', gap: 1.5, alignItems: 'center', py: '8px !important' }}>
+          <Box component="li" key={key} {...rest} sx={{ display: 'flex', gap: 1.5, alignItems: 'center', py: '8px !important', '&:not(:last-child)': { borderBottom: `1px solid ${tokens.border}` } }}>
             <ProductImage url={o.imageUrl} alt={o.name} size={40} />
             <Box sx={{ flex: 1, minWidth: 0 }}>
               <Typography variant="body2" sx={{ fontWeight: 500 }} noWrap>

@@ -251,6 +251,8 @@ export const orderItemInputSchema = z.object({
   quantity: z.number().int('Quantidade inteira.').min(1, 'A quantidade mínima é 1.').max(10_000, 'Quantidade demasiado elevada.').default(1),
   /** Preço unitário praticado (por omissão o preço do produto; editável para descontos). */
   unitPriceCents: money('O preço'),
+  /** Valor final da linha (ex.: com desconto). Quando indicado, o preço unitário é calculado a partir dele. */
+  lineTotalCents: money('O valor final').nullish(),
 });
 export type OrderItemInput = z.input<typeof orderItemInputSchema>;
 

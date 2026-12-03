@@ -5,7 +5,7 @@ import DeleteOutlineRounded from '@mui/icons-material/DeleteOutlineRounded';
 import RemoveRounded from '@mui/icons-material/RemoveRounded';
 import ReplayRounded from '@mui/icons-material/ReplayRounded';
 import ShoppingBagOutlined from '@mui/icons-material/ShoppingBagOutlined';
-import { Alert, Box, Button, Card, Divider, IconButton, Stack, TextField, ToggleButton, ToggleButtonGroup, Tooltip, Typography } from '@mui/material';
+import { Alert, Box, Button, Card, Divider, IconButton, InputAdornment, Stack, TextField, ToggleButton, ToggleButtonGroup, Tooltip, Typography } from '@mui/material';
 import { useMutation } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
@@ -34,6 +34,8 @@ interface Line {
   costCents: number;
   quantity: string;
   price: string;
+  /** Valor final da linha escrito pelo utilizador (vazio = quantidade × preço). Exclui `price`. */
+  total: string;
   printed: boolean;
 }
 
@@ -49,6 +51,7 @@ const lineFromCatalog = (p: CatalogProductDto): Line => ({
   costCents: p.costCents,
   quantity: '',
   price: '',
+  total: '',
   printed: false,
 });
 
@@ -63,13 +66,22 @@ const linesFromOrder = (o: OrderDto): Line[] =>
     costCents: i.unitCostCents,
     quantity: String(i.quantity),
     // Mantém sempre o preço registado (o preço do catálogo pode ter mudado entretanto)
-    price: centsToInputText(i.unitPriceCents),
+    ...(i.lineTotalCents === i.unitPriceCents * i.quantity
+      ? { price: centsToInputText(i.unitPriceCents), total: '' }
+      : { price: '', total: centsToInputText(i.lineTotalCents) }),
     printed: i.printed,
   }));
 
 /** Quantidade vazia = 1 (placeholder); preço vazio = preço do produto (placeholder). */
 const qtyOf = (l: Line) => (l.quantity.trim() === '' ? 1 : Number(l.quantity));
-const priceOf = (l: Line) => (l.price.trim() === '' ? (l.catalogPriceCents ?? Number.NaN) : (eurosTextToCents(l.price) ?? Number.NaN));
+const hasTotal = (l: Line) => l.total.trim() !== '';
+/** Preço unitário; com valor final indicado, é calculado a partir dele (arredondado ao cêntimo). */
+const priceOf = (l: Line): number => {
+  if (hasTotal(l)) return Math.round((eurosTextToCents(l.total) ?? Number.NaN) / qtyOf(l));
+  return l.price.trim() === '' ? (l.catalogPriceCents ?? Number.NaN) : (eurosTextToCents(l.price) ?? Number.NaN);
+};
+const totalOf = (l: Line): number => (hasTotal(l) ? (eurosTextToCents(l.total) ?? Number.NaN) : qtyOf(l) * priceOf(l));
+const COLUMNS = '44px minmax(0,1fr) 124px 124px 124px 40px';
 
 export function OrderFormPage() {
   const { id } = useParams();
@@ -108,7 +120,7 @@ export function OrderFormPage() {
   const addProduct = (p: CatalogProductDto) => {
     setLines((ls) => {
       // Produto já na encomenda (linha nova e com o mesmo preço): soma 1 à quantidade
-      const same = ls.find((l) => l.productId === p.id && !l.printed && l.price.trim() === '');
+      const same = ls.find((l) => l.productId === p.id && !l.printed && l.price.trim() === '' && !hasTotal(l));
       if (same) return ls.map((l) => (l === same ? { ...l, quantity: String(qtyOf(l) + 1) } : l));
       return [...ls, lineFromCatalog(p)];
     });
@@ -129,7 +141,7 @@ export function OrderFormPage() {
         valid = false;
         continue;
       }
-      total += q * p;
+      total += totalOf(l);
       cost += q * l.costCents;
       units += q;
     }
@@ -141,7 +153,7 @@ export function OrderFormPage() {
     contactSource: contactSource || (undefined as unknown as ContactSource),
     orderDate,
     notes: notes || null,
-    items: lines.map((l) => ({ id: l.id ?? null, productId: l.productId, quantity: qtyOf(l), unitPriceCents: priceOf(l) })),
+    items: lines.map((l) => ({ id: l.id ?? null, productId: l.productId, quantity: qtyOf(l), unitPriceCents: priceOf(l), lineTotalCents: hasTotal(l) ? totalOf(l) : null })),
   });
 
   const mutation = useMutation({
@@ -278,20 +290,29 @@ export function OrderFormPage() {
                 <Typography variant="body2">Ainda não adicionou produtos.</Typography>
               </Stack>
             ) : (
-              <Stack divider={<Divider />} sx={{ mt: 2 }}>
+              <>
+                <Box sx={{ display: { xs: 'none', md: 'grid' }, gap: 1.5, mt: 2.5, gridTemplateColumns: COLUMNS }}>
+                  {['', 'Produto', 'Quantidade', 'Preço unitário', 'Valor final', ''].map((h, i) => (
+                    <Typography key={i} variant="caption" sx={{ fontWeight: 600 }}>
+                      {h}
+                    </Typography>
+                  ))}
+                </Box>
+              <Stack divider={<Divider />} sx={{ mt: { xs: 2, md: 0.5 } }}>
                 {lines.map((l) => {
                   const q = qtyOf(l);
                   const unit = priceOf(l);
                   const diff = l.catalogPriceCents !== null && !Number.isNaN(unit) && l.catalogPriceCents > 0 ? (unit - l.catalogPriceCents) / l.catalogPriceCents : 0;
-                  const priceCustom = l.price.trim() !== '';
+                  const lineTotal = totalOf(l);
+                  const priceCustom = l.price.trim() !== '' || hasTotal(l);
                   return (
-                    <Box key={l.key} sx={{ display: 'grid', gap: 1.5, py: 1.5, alignItems: 'center', gridTemplateColumns: { xs: '44px 1fr auto', md: '44px minmax(0,1fr) 130px 150px 100px 40px' } }}>
+                    <Box key={l.key} sx={{ display: 'grid', gap: 1.5, py: 1.5, alignItems: 'center', gridTemplateColumns: { xs: '44px 1fr auto', md: COLUMNS } }}>
                       <ProductImage url={l.imageUrl} alt={l.productName} size={44} />
                       <Box sx={{ minWidth: 0 }}>
-                        <Typography variant="body2" sx={{ fontWeight: 500 }} noWrap>
+                        <Typography variant="body2" sx={{ fontWeight: 500, overflowWrap: 'anywhere' }}>
                           {l.productName}
                         </Typography>
-                        <Typography variant="caption" component="div" noWrap>
+                        <Typography variant="caption" component="div">
                           {l.catalogPriceCents === null ? 'Produto eliminado do catálogo' : `Preço do produto: ${formatCents(l.catalogPriceCents)}`}
                           {l.printed && (
                             <Box component="span" sx={{ ml: 1, color: 'success.main', fontWeight: 500 }}>
@@ -322,20 +343,23 @@ export function OrderFormPage() {
 
                       {/* Preço unitário */}
                       <Box sx={{ gridColumn: { xs: '2 / 4', md: 'auto' } }}>
+                        <Typography variant="caption" sx={{ display: { xs: 'block', md: 'none' } }}>
+                          Preço unitário
+                        </Typography>
                         <TextField
                           size="small"
                           fullWidth
                           value={l.price}
-                          placeholder={l.catalogPriceCents === null ? '0,00' : centsToInputText(l.catalogPriceCents)}
+                          placeholder={Number.isNaN(unit) ? '0,00' : centsToInputText(unit)}
                           disabled={sold}
-                          onChange={(e) => update(l.key, { price: e.target.value })}
+                          onChange={(e) => update(l.key, { price: e.target.value, total: '' })}
                           error={Number.isNaN(unit)}
                           slotProps={{
                             htmlInput: { inputMode: 'decimal', 'aria-label': `Preço unitário de ${l.productName} (€)` },
                             input: {
                               endAdornment: priceCustom && l.catalogPriceCents !== null && !sold ? (
                                 <Tooltip title="Repor o preço do produto">
-                                  <IconButton size="small" edge="end" onClick={() => update(l.key, { price: '' })} aria-label="Repor o preço do produto">
+                                  <IconButton size="small" edge="end" onClick={() => update(l.key, { price: '', total: '' })} aria-label="Repor o preço do produto">
                                     <ReplayRounded sx={{ fontSize: 16 }} />
                                   </IconButton>
                                 </Tooltip>
@@ -350,9 +374,29 @@ export function OrderFormPage() {
                         )}
                       </Box>
 
-                      <Typography className="tabular" sx={{ fontWeight: 600, textAlign: 'right', display: { xs: 'none', md: 'block' } }}>
-                        {Number.isNaN(unit) ? '—' : formatCents(q * unit)}
-                      </Typography>
+                      {/* Valor final: escrever aqui calcula o preço unitário */}
+                      <Box sx={{ gridColumn: { xs: '2 / 4', md: 'auto' } }}>
+                        <Typography variant="caption" sx={{ display: { xs: 'block', md: 'none' } }}>
+                          Valor final
+                        </Typography>
+                        <TextField
+                          size="small"
+                          fullWidth
+                          value={l.total}
+                          placeholder={Number.isNaN(lineTotal) ? '0,00' : centsToInputText(lineTotal)}
+                          disabled={sold}
+                          onChange={(e) => update(l.key, { total: e.target.value, price: '' })}
+                          error={Number.isNaN(lineTotal)}
+                          slotProps={{
+                            htmlInput: { inputMode: 'decimal', 'aria-label': `Valor final de ${l.productName} (€)` },
+                            input: { endAdornment: <InputAdornment position="end">€</InputAdornment> },
+                          }}
+                          sx={{ '& input': { fontWeight: 600 }, '& input::placeholder': { opacity: 1, color: 'text.primary' } }}
+                        />
+                        {hasTotal(l) && !Number.isNaN(unit) && unit * q !== lineTotal && (
+                          <Typography variant="caption">unitário arredondado</Typography>
+                        )}
+                      </Box>
                       <Tooltip title="Remover da encomenda">
                         <Box component="span" sx={{ gridColumn: { xs: 3, md: 'auto' }, gridRow: { xs: 1, md: 'auto' } }}>
                           <IconButton aria-label={`Remover ${l.productName}`} disabled={sold} onClick={() => remove(l.key)} sx={{ color: 'text.secondary' }}>
@@ -364,6 +408,7 @@ export function OrderFormPage() {
                   );
                 })}
               </Stack>
+              </>
             )}
           </SectionCard>
         </Stack>
