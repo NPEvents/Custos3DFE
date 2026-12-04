@@ -249,6 +249,7 @@ const productDimensionsSchema = z
 
 export const productInputSchema = z.object({
   name: trimmed('O nome do produto', 200),
+  isB2B: z.boolean().default(false),
   ...productFields,
   /** Tamanho do modelo (mm). */
   dimensions: productDimensionsSchema,
@@ -269,6 +270,7 @@ export const productInputSchema = z.object({
 export type ProductInput = z.input<typeof productInputSchema>;
 
 export const productUpdateSchema = productInputSchema.extend({
+  isB2B: z.boolean().optional(),
   /** Recalcular explicitamente com os parâmetros atuais (impressora, filamento por omissão, venda). */
   recalculate: z.boolean().default(false),
 });
@@ -280,6 +282,7 @@ export const printStatusInputSchema = z.object({
 
 export const productListQuerySchema = z.object({
   search: z.string().trim().max(200).optional(),
+  includeB2B: z.union([z.boolean(), z.enum(['true', 'false']).transform((v) => v === 'true')]).default(false),
   status: z.enum(PRINT_STATUSES).optional(),
   printerId: z.uuid().optional(),
   from: z.iso.date().optional(),

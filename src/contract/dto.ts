@@ -138,6 +138,7 @@ export interface ProductCalculationDto {
 export interface ProductDto extends ProductCalculationDto {
   id: string;
   name: string;
+  isB2B: boolean;
   printer: { id: string; name: string };
   /** Filamentos usados (um por cor) e as gramas de cada um. */
   filaments: ProductFilament[];

@@ -1,5 +1,6 @@
 import AddRounded from '@mui/icons-material/AddRounded';
 import DeleteOutlineRounded from '@mui/icons-material/DeleteOutlineRounded';
+import FileDownloadOutlined from '@mui/icons-material/FileDownloadOutlined';
 import EditOutlined from '@mui/icons-material/EditOutlined';
 import MoreHorizRounded from '@mui/icons-material/MoreHorizRounded';
 import OpenInNewRounded from '@mui/icons-material/OpenInNewRounded';
@@ -10,13 +11,16 @@ import {
   Box,
   Button,
   Card,
+  Chip,
   Divider,
+  FormControlLabel,
   IconButton,
   InputAdornment,
   LinearProgress,
   Menu,
   MenuItem,
   Stack,
+  Switch,
   Table,
   TableBody,
   TableCell,
@@ -37,10 +41,12 @@ import { SelectAllCheckbox, SelectCheckbox, useSelection } from '../../component
 import { DateField } from '../../components/DateField';
 import { ProductImage } from '../../components/ProductImage';
 import { PrintStatusMenu } from '../../components/status';
+import { useToast } from '../../components/toast';
 import { EmptyState, ErrorState, LoadingState, PageHeader } from '../../components/ui';
 import { usePrinters, useProducts } from '../../hooks/queries';
-import { formatCents, formatDate, formatDuration, formatGrams, formatFilamentCount } from '../../lib/format';
+import { formatCents, formatDate, formatDimensions, formatDuration, formatGrams, formatFilamentCount } from '../../lib/format';
 import { errorMessage } from '../../services/api';
+import { loadProductsForExport, productsSheetData } from './exportProducts';
 import { ProductsBulkBar } from './ProductsBulkBar';
 import { useDeleteProduct } from './useDeleteProduct';
 
@@ -48,6 +54,7 @@ type SortKey = NonNullable<ProductListQuery['sortBy']>;
 
 const columns: Array<{ key: string; label: string; sort?: SortKey; align?: 'right' }> = [
   { key: 'name', label: 'Produto', sort: 'name' },
+  { key: 'size', label: 'Tamanho (C × L × A)', align: 'right' },
   { key: 'filaments', label: 'Filamentos', align: 'right' },
   { key: 'grams', label: 'Material', sort: 'filamentGrams', align: 'right' },
   { key: 'time', label: 'Tempo', sort: 'duration', align: 'right' },
@@ -109,12 +116,15 @@ function RowActions({ p, onDelete }: { p: ProductDto; onDelete: () => void }) {
 export function ProductsPage() {
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
+  const toast = useToast();
+  const [exporting, setExporting] = useState(false);
   const isMobile = useMediaQuery(useTheme().breakpoints.down('md'));
   const printers = usePrinters();
 
   const query: ProductListQuery = useMemo(
     () => ({
       search: params.get('q') || undefined,
+      includeB2B: params.get('b2b') === 'true',
       status: (params.get('estado') as ProductListQuery['status']) || undefined,
       printerId: params.get('impressora') || undefined,
       from: params.get('de') || undefined,
@@ -147,7 +157,7 @@ export function ProductsPage() {
   const { data, isLoading, isFetching, error, refetch } = useProducts(query);
   const { confirmDelete, dialog } = useDeleteProduct();
   const selection = useSelection((data?.items ?? []).map((p) => p.id));
-  const hasFilters = !!(query.search || query.status || query.printerId || query.from || query.to);
+  const hasFilters = !!(query.search || query.status || query.printerId || query.from || query.to || query.includeB2B);
 
   const sortBy = (key: SortKey) => {
     const dir = query.sortBy === key && query.sortDir === 'asc' ? 'desc' : 'asc';
@@ -155,6 +165,24 @@ export function ProductsPage() {
   };
 
   const askDelete = (p: ProductDto) => confirmDelete({ id: p.id, name: p.name });
+
+  const exportProducts = async () => {
+    setExporting(true);
+    try {
+      const [products, { default: writeExcelFile }] = await Promise.all([
+        loadProductsForExport(query.includeB2B === true),
+        import('write-excel-file/browser'),
+      ]);
+      await writeExcelFile(productsSheetData(products), {
+        sheet: 'Produtos',
+        columns: [{ width: 35 }, { width: 25 }, { width: 22 }, { width: 50 }, { width: 50 }],
+      }).toFile('produtos.xlsx');
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : errorMessage(e));
+    } finally {
+      setExporting(false);
+    }
+  };
 
   const filterLabel = (label: string) => (
     <Typography component="span" variant="caption" sx={{ display: 'block', mb: 0.75, fontWeight: 500, color: 'text.secondary' }}>
@@ -168,9 +196,14 @@ export function ProductsPage() {
         title="Produtos"
         subtitle="Regista impressões e acompanha os respetivos custos."
         actions={
-          <Button variant="contained" startIcon={<AddRounded />} component={Link} to="/produtos/novo">
-            Adicionar produto
-          </Button>
+          <>
+            <Button variant="outlined" startIcon={<FileDownloadOutlined />} onClick={exportProducts} disabled={exporting}>
+              {exporting ? 'A exportar…' : 'Exportar Excel'}
+            </Button>
+            <Button variant="contained" startIcon={<AddRounded />} component={Link} to="/produtos/novo">
+              Adicionar produto
+            </Button>
+          </>
         }
       />
 
@@ -225,6 +258,10 @@ export function ProductsPage() {
               <DateField aria-label="Até" placeholder="Até" value={query.to ?? ''} min={query.from} onChange={(v) => setParam({ ate: v || undefined })} />
             </Stack>
           </Box>
+          <FormControlLabel
+            control={<Switch checked={query.includeB2B === true} disabled={exporting} onChange={(e) => setParam({ b2b: e.target.checked ? 'true' : undefined })} />}
+            label="Incluir B2B"
+          />
         </Box>
       </Card>
 
@@ -234,8 +271,8 @@ export function ProductsPage() {
       {data && data.total === 0 && !hasFilters && (
         <EmptyState
           icon={<ViewInArOutlined />}
-          title="Ainda não há produtos"
-          description="Registe a primeira impressão: os custos e o preço sugerido são calculados automaticamente."
+          title="Não há produtos visíveis"
+          description="Ative «Incluir B2B» para ver produtos B2B ou registe uma impressão."
           action={
             <Button variant="contained" startIcon={<AddRounded />} component={Link} to="/produtos/novo">
               Adicionar produto
@@ -253,6 +290,7 @@ export function ProductsPage() {
             {hasFilters && (
               <Button
                 size="small"
+                disabled={exporting}
                 onClick={() => {
                   setSearchText('');
                   setParams(new URLSearchParams(), { replace: true });
@@ -279,9 +317,15 @@ export function ProductsPage() {
                         <Typography sx={{ fontWeight: 600 }} noWrap>
                           {p.name}
                         </Typography>
+                        {p.isB2B && <Chip label="B2B" size="small" />}
                         <Typography variant="caption" component="div" noWrap>
                           {formatFilamentCount(p.filaments.length)} · {formatGrams(p.filamentGrams)} · {formatDuration(p.printHours * 60 + p.printMinutes)}
                         </Typography>
+                        {p.dimensions && (
+                          <Typography variant="caption" component="div" noWrap>
+                            {formatDimensions(p.dimensions)}
+                          </Typography>
+                        )}
                       </Box>
                       <RowActions p={p} onDelete={() => askDelete(p)} />
                     </Stack>
@@ -310,7 +354,7 @@ export function ProductsPage() {
               <TableContainer>
                 <Table
                   aria-label="Lista de produtos"
-                  sx={{ minWidth: 980, '& th': { whiteSpace: 'normal', lineHeight: 1.3 }, '& th, & td': { px: 0.6 }, '& th:first-of-type, & td:first-of-type': { pl: 1 }, // As ações ficam sempre visíveis, mesmo quando a tabela precisa de scroll
+                  sx={{ minWidth: 1060, '& th': { whiteSpace: 'normal', lineHeight: 1.3 }, '& th, & td': { px: 0.6 }, '& th:first-of-type, & td:first-of-type': { pl: 1 }, // As ações ficam sempre visíveis, mesmo quando a tabela precisa de scroll
                     '& th:last-of-type, & td:last-of-type': { position: 'sticky', right: 0, zIndex: 1, bgcolor: 'background.paper', pr: 1 } }}
                 >
                   <TableHead>
@@ -345,10 +389,16 @@ export function ProductsPage() {
                         <TableCell sx={{ fontWeight: 600, minWidth: { xs: 150, xl: 170 }, maxWidth: 280 }}>
                           <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
                             <ProductImage url={p.imageUrl} alt={p.name} size={36} />
-                            <Link to={`/produtos/${p.id}`} onClick={(e) => e.stopPropagation()} style={{ color: 'inherit', textDecoration: 'none' }}>
-                              {p.name}
-                            </Link>
+                            <Box>
+                              <Link to={`/produtos/${p.id}`} onClick={(e) => e.stopPropagation()} style={{ color: 'inherit', textDecoration: 'none' }}>
+                                {p.name}
+                              </Link>
+                              {p.isB2B && <Chip label="B2B" size="small" sx={{ ml: 1 }} />}
+                            </Box>
                           </Stack>
+                        </TableCell>
+                        <TableCell align="right" className="tabular" sx={{ color: 'text.secondary', whiteSpace: 'nowrap' }}>
+                          {p.dimensions ? formatDimensions(p.dimensions) : '—'}
                         </TableCell>
                         <TableCell align="right" className="tabular" sx={{ whiteSpace: 'nowrap' }}>
                           {p.filaments.length}

@@ -21,9 +21,9 @@ export const matchesSearch = (text: string, search: string): boolean =>
     .every((w) => fold(text).includes(w));
 export const formatEuros = (euros: number): string => eur.format(euros);
 export const formatNumber = (n: number, min = 0, max = 2): string => num(min, max).format(n);
-/** Tamanho do modelo: «120,5 × 80 × 40 mm» (comprimento × largura × altura; «—» na que falta). */
+/** A API guarda as medidas em mm; a interface apresenta-as em cm. */
 export const formatDimensions = (d: { lengthMm: number | null; widthMm: number | null; heightMm: number | null }): string =>
-  `${[d.lengthMm, d.widthMm, d.heightMm].map((v) => (v === null ? '—' : num(0, 1).format(v))).join(' × ')} mm`;
+  `${[d.lengthMm, d.widthMm, d.heightMm].map((v) => (v === null ? '—' : num(0, 2).format(v / 10))).join(' × ')} cm`;
 export const formatGrams = (g: number): string => `${num(0, 2).format(g)} g`;
 export const formatPercent = (p: number): string => `${num(0, 2).format(p)} %`;
 export const formatFactor = (f: number): string => num(2, 4).format(f);
@@ -52,6 +52,25 @@ export function parseDecimal(input: string): number | null {
   const normalized = s.includes(',') ? s.replace(/\./g, '').replace(',', '.') : s;
   if (!/^-?\d*(\.\d*)?$/.test(normalized) || normalized === '-' || normalized === '.') return NaN;
   return Number(normalized);
+}
+
+export function dimensionCmError(input: string): string | null {
+  const cm = parseDecimal(input);
+  if (cm === null) return null;
+  if (!Number.isFinite(cm)) return 'Indique um número válido.';
+  if (cm <= 0) return 'A medida tem de ser maior que 0 cm.';
+  if (cm > 1000) return 'A medida não pode exceder 1 000 cm.';
+  if (Math.abs(cm * 100 - Math.round(cm * 100)) >= 1e-7) return 'No máximo 2 casas decimais em cm.';
+  return null;
+}
+
+export function dimensionCmToMm(input: string): number | null {
+  const cm = parseDecimal(input);
+  return cm === null ? null : Number((cm * 10).toPrecision(15));
+}
+
+export function dimensionMmToInput(mm: number | null | undefined): string {
+  return mm == null ? '' : toInputText(Number((mm / 10).toFixed(2)));
 }
 
 /** Euros (texto) → cêntimos inteiros. */

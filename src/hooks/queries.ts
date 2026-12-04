@@ -30,7 +30,12 @@ export const useCosts = () => useQuery({ queryKey: keys.costs, queryFn: api.cost
 export const useMovements = (id: string | null) =>
   useQuery({ queryKey: keys.movements(id ?? ''), queryFn: () => api.filaments.movements(id!), enabled: !!id });
 export const useProducts = (q: ProductListQuery) =>
-  useQuery({ queryKey: keys.productList(q), queryFn: () => api.products.list(q), placeholderData: keepPreviousData });
+  useQuery({
+    queryKey: keys.productList(q),
+    queryFn: () => api.products.list(q),
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[2].includeB2B === q.includeB2B ? previous : undefined,
+  });
 export const useProduct = (id: string | undefined) =>
   useQuery({ queryKey: keys.product(id ?? ''), queryFn: () => api.products.get(id!), enabled: !!id });
 export const useCalcHistory = (id: string | undefined) =>
@@ -70,7 +75,17 @@ export function useApplyProduct() {
   const qc = useQueryClient();
   return (p: ProductDto) => {
     qc.setQueryData(keys.product(p.id), p);
-    qc.setQueriesData<ProductListDto>({ queryKey: ['products', 'list'] }, (d) => d && { ...d, items: d.items.map((i) => (i.id === p.id ? p : i)) });
+    for (const [queryKey, data] of qc.getQueriesData<ProductListDto>({ queryKey: ['products', 'list'] })) {
+      if (!data) continue;
+      const params = queryKey[2];
+      const includeB2B = typeof params === 'object' && params !== null && 'includeB2B' in params && params.includeB2B === true;
+      const remove = p.isB2B && !includeB2B && data.items.some((item) => item.id === p.id);
+      qc.setQueryData<ProductListDto>(queryKey, {
+        ...data,
+        total: data.total - (remove ? 1 : 0),
+        items: data.items.flatMap((item) => (item.id === p.id ? (remove ? [] : [p]) : [item])),
+      });
+    }
   };
 }
 

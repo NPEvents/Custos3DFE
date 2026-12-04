@@ -47,7 +47,7 @@ export function ProductDetailPage() {
     <>
       <PageHeader
         title={p.name}
-        subtitle={`Criado em ${formatDateTime(p.createdAt)} · Última alteração ${formatDateTime(p.updatedAt)}`}
+        subtitle={`${p.isB2B ? 'B2B · ' : ''}Criado em ${formatDateTime(p.createdAt)} · Última alteração ${formatDateTime(p.updatedAt)}`}
         actions={
           <>
             <Button variant="outlined" startIcon={<ArrowBackRounded />} onClick={() => (window.history.length > 1 ? navigate(-1) : navigate('/produtos'))}>

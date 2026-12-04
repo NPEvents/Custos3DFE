@@ -3,7 +3,7 @@ import ArrowBackRounded from '@mui/icons-material/ArrowBackRounded';
 import AutoAwesomeOutlined from '@mui/icons-material/AutoAwesomeOutlined';
 import AutorenewRounded from '@mui/icons-material/AutorenewRounded';
 import DeleteOutlineRounded from '@mui/icons-material/DeleteOutlineRounded';
-import { Alert, Box, Button, IconButton, InputAdornment, MenuItem, Stack, ToggleButton, ToggleButtonGroup, Tooltip, Typography } from '@mui/material';
+import { Alert, Box, Button, FormControlLabel, IconButton, InputAdornment, MenuItem, Stack, Switch, ToggleButton, ToggleButtonGroup, Tooltip, Typography } from '@mui/material';
 import {
   calcInputs,
   computeProductCents,
@@ -29,7 +29,7 @@ import { useToast } from '../../components/toast';
 import { DecimalField, ErrorState, FormField, InfoBox, LoadingState, PageHeader, SectionCard } from '../../components/ui';
 import { useApplyProduct, useCosts, useInvalidateAll, usePrinters, useProduct, useSalesSettings } from '../../hooks/queries';
 import { apiFieldErrors, numOrNaN, validate, type FieldErrors } from '../../lib/forms';
-import { centsOr, centsToInputText, eurosTextToCents, formatCents, formatDuration, formatFactor, formatGrams, formatPerHour, parseDecimal, toInputText } from '../../lib/format';
+import { centsOr, centsToInputText, dimensionCmError, dimensionCmToMm, dimensionMmToInput, eurosTextToCents, formatCents, formatDuration, formatFactor, formatGrams, formatPerHour, parseDecimal, toInputText } from '../../lib/format';
 import { api, errorMessage } from '../../services/api';
 import { tokens } from '../../theme/theme';
 import { CalcSummary } from './CalcSummary';
@@ -47,6 +47,7 @@ const newFilament = (grams = ''): FilamentLine => ({ key: ++filamentKey, grams }
 
 interface Form {
   name: string;
+  isB2B: boolean;
   printerId: string;
   filaments: FilamentLine[];
   hours: string;
@@ -58,15 +59,15 @@ interface Form {
   notes: string;
   imageRef: string;
   modelUrl: string;
-  /** Tamanho do modelo (mm). */
-  lengthMm: string;
-  widthMm: string;
-  heightMm: string;
+  lengthCm: string;
+  widthCm: string;
+  heightCm: string;
   extras: ExtraLine[];
 }
 
 const emptyForm = (): Form => ({
   name: '',
+  isB2B: false,
   printerId: '',
   filaments: [newFilament()],
   hours: '',
@@ -78,14 +79,15 @@ const emptyForm = (): Form => ({
   notes: '',
   imageRef: '',
   modelUrl: '',
-  lengthMm: '',
-  widthMm: '',
-  heightMm: '',
+  lengthCm: '',
+  widthCm: '',
+  heightCm: '',
   extras: [],
 });
 
 const fromProduct = (p: ProductDto): Form => ({
   name: p.name,
+  isB2B: p.isB2B,
   printerId: p.printer.id,
   filaments: p.filaments.map((f) => newFilament(toInputText(f.grams))),
   hours: String(p.printHours),
@@ -97,20 +99,16 @@ const fromProduct = (p: ProductDto): Form => ({
   notes: p.notes ?? '',
   imageRef: p.imageRef ?? '',
   modelUrl: p.modelUrl ?? '',
-  lengthMm: toInputText(p.dimensions?.lengthMm ?? null),
-  widthMm: toInputText(p.dimensions?.widthMm ?? null),
-  heightMm: toInputText(p.dimensions?.heightMm ?? null),
+  lengthCm: dimensionMmToInput(p.dimensions?.lengthMm),
+  widthCm: dimensionMmToInput(p.dimensions?.widthMm),
+  heightCm: dimensionMmToInput(p.dimensions?.heightMm),
   extras: p.extras.map((e) => ({ ...e, quantity: toInputText(e.quantity) })),
 });
 
-/** Medida opcional: vazio = null. */
-const dim = (s: string) => (s.trim() === '' ? null : numOrNaN(parseDecimal(s)));
-
-/** Comprimento, largura e altura do modelo (mm). */
 const DIMENSIONS = [
-  { key: 'lengthMm', label: 'Comprimento', placeholder: 'Ex.: 120' },
-  { key: 'widthMm', label: 'Largura', placeholder: 'Ex.: 80' },
-  { key: 'heightMm', label: 'Altura', placeholder: 'Ex.: 45' },
+  { key: 'lengthCm', apiKey: 'lengthMm', label: 'Comprimento', placeholder: 'Ex.: 12' },
+  { key: 'widthCm', apiKey: 'widthMm', label: 'Largura', placeholder: 'Ex.: 8' },
+  { key: 'heightCm', apiKey: 'heightMm', label: 'Altura', placeholder: 'Ex.: 4,5' },
 ] as const;
 
 const int = (s: string) => {
@@ -122,6 +120,7 @@ function toPayload(f: Form) {
   const sale = eurosTextToCents(f.salePrice);
   return {
     name: f.name,
+    isB2B: f.isB2B,
     printerId: f.printerId,
     filaments: f.filaments.map((x) => ({ grams: numOrNaN(parseDecimal(x.grams)) })),
     printHours: int(f.hours),
@@ -133,7 +132,7 @@ function toPayload(f: Form) {
     notes: f.notes || null,
     imageRef: f.imageRef.trim() || null,
     modelUrl: f.modelUrl.trim() || null,
-    dimensions: { lengthMm: dim(f.lengthMm), widthMm: dim(f.widthMm), heightMm: dim(f.heightMm) },
+    dimensions: { lengthMm: dimensionCmToMm(f.lengthCm), widthMm: dimensionCmToMm(f.widthCm), heightMm: dimensionCmToMm(f.heightCm) },
     extras: f.extras.map((e) => ({ costId: e.costId, quantity: extraQty(e) })),
   };
 }
@@ -268,6 +267,10 @@ export function ProductFormPage() {
       }
       delete errs.dimensions;
     }
+    for (const d of DIMENSIONS) {
+      const error = dimensionCmError(form[d.key]);
+      if (error) errs[`dimensions.${d.apiKey}`] = error;
+    }
     if (errs.filaments && form.filaments.length > 0 && form.filaments.every((f) => !filamentError(f.grams))) delete errs.filaments;
     setErrors(errs);
     if (Object.keys(errs).length > 0) {
@@ -334,6 +337,10 @@ export function ProductFormPage() {
           <SectionCard title="Identificação">
             <Stack spacing={2.5}>
               <FormField label="Nome do produto" placeholder="Ex.: Suporte de auscultadores" autoFocus={!isEdit} {...field('name', 'name')} />
+              <FormControlLabel
+                control={<Switch checked={form.isB2B} onChange={(e) => setForm((f) => ({ ...f, isB2B: e.target.checked }))} />}
+                label="Produto B2B"
+              />
               <ImageField
                 value={form.imageRef}
                 onChange={(v) => setForm((f) => ({ ...f, imageRef: v }))}
@@ -355,17 +362,17 @@ export function ProductFormPage() {
                       key={d.key}
                       label={d.label}
                       placeholder={d.placeholder}
-                      {...field(d.key, `dimensions.${d.key}`)}
+                      {...field(d.key, `dimensions.${d.apiKey}`)}
                       onChange={(e) => {
                         const v = e.target.value.replace(/[^0-9.,]/g, '').slice(0, 8);
                         setForm((f) => ({ ...f, [d.key]: v }));
                       }}
-                      slotProps={{ input: { endAdornment: <InputAdornment position="end">mm</InputAdornment> } }}
+                      slotProps={{ input: { endAdornment: <InputAdornment position="end">cm</InputAdornment> } }}
                     />
                   ))}
                 </Box>
                 <Typography variant="caption" component="div" sx={{ mt: 0.75 }}>
-                  Comprimento × largura × altura da peça impressa, em milímetros.
+                  Comprimento × largura × altura da peça impressa, em centímetros.
                 </Typography>
               </Box>
             </Stack>
