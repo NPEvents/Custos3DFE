@@ -19,6 +19,8 @@ import type {
   StockAdjustInput,
   StockCreateInput,
   StockEditInput,
+  StockListDto,
+  StockListQuery,
   StockAvailableQuery,
   StockItemDto,
   CalculationHistoryDto,
@@ -129,6 +131,7 @@ export const api = {
     request<CatalogProductDto[]>('GET', `/api/catalog/products${qs({ search, limit })}`, undefined, signal),
 
   stock: {
+    page: (q: StockListQuery, signal?: AbortSignal) => request<StockListDto>('GET', `/api/stock${qs(q)}`, undefined, signal),
     items: (q: StockAvailableQuery, signal?: AbortSignal) => request<StockItemDto[]>('GET', `/api/stock/items${qs(q)}`, undefined, signal),
     adjust: (id: string, b: StockAdjustInput) => request<StockItemDto>('PATCH', `/api/stock/items/${id}`, b),
     create: (b: StockCreateInput) => request<StockItemDto[]>('POST', '/api/stock/items', b),

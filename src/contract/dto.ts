@@ -320,6 +320,18 @@ export interface StockItemDto {
   updatedAt: string;
 }
 
+/** Página de produtos em stock; os totais são de todas as páginas (com a pesquisa aplicada). */
+export interface StockListDto {
+  items: StockItemDto[];
+  total: number;
+  page: number;
+  pageSize: number;
+  /** Unidades em stock. */
+  totalUnits: number;
+  /** Custo das unidades em stock (quantidade × custo por unidade). */
+  totalCostCents: number;
+}
+
 /** Produto como opção de catálogo (pesquisa para encomendas). */
 export interface CatalogProductDto {
   id: string;

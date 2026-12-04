@@ -431,6 +431,14 @@ export const stockAvailableQuerySchema = z.object({
 });
 export type StockAvailableQuery = z.input<typeof stockAvailableQuerySchema>;
 
+/** Tabela «Produtos em stock»: pesquisa e paginação. */
+export const stockListQuerySchema = z.object({
+  search: z.string().trim().max(200).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(200).default(25),
+});
+export type StockListQuery = z.input<typeof stockListQuerySchema>;
+
 /**
  * Ajustar a quantidade de um produto em stock: +N imprime mais (bobinas das mesmas cores, gastas
  * já); −N retira (ex.: partiu-se). As encomendas tiram e devolvem sozinhas.

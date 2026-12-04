@@ -1,4 +1,4 @@
-import type { OrderDto, OrderListDto, OrderListQuery, PrintStatus, ProductDto, ProductListDto, ProductListQuery, SalesQuery, StockAvailableQuery } from '../contract';
+import type { OrderDto, OrderListDto, OrderListQuery, PrintStatus, ProductDto, ProductListDto, ProductListQuery, SalesQuery, StockAvailableQuery, StockListQuery } from '../contract';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../services/api';
 
@@ -19,6 +19,7 @@ export const keys = {
   sales: (q: SalesQuery) => ['orders', 'sales', q] as const,
   /** Fica debaixo de «orders»: muda sempre que as encomendas ou os stocks mudam. */
   stockItems: (q: StockAvailableQuery) => ['orders', 'stock-items', q] as const,
+  stockPage: (q: StockListQuery) => ['orders', 'stock-items', 'page', q] as const,
 };
 
 export const useDashboard = () => useQuery({ queryKey: keys.dashboard, queryFn: api.dashboard });
@@ -91,6 +92,9 @@ export const useOrder = (id: string | undefined) =>
   useQuery({ queryKey: keys.order(id ?? ''), queryFn: () => api.orders.get(id!), enabled: !!id });
 export const useStockItems = (q: StockAvailableQuery, enabled = true) =>
   useQuery({ queryKey: keys.stockItems(q), queryFn: ({ signal }) => api.stock.items(q, signal), placeholderData: keepPreviousData, enabled });
+/** Tabela «Produtos em stock» (paginada). */
+export const useStockPage = (q: StockListQuery) =>
+  useQuery({ queryKey: keys.stockPage(q), queryFn: ({ signal }) => api.stock.page(q, signal), placeholderData: keepPreviousData });
 export const useSales = (q: SalesQuery) =>
   useQuery({ queryKey: keys.sales(q), queryFn: () => api.sales(q), placeholderData: keepPreviousData });
 
