@@ -44,16 +44,19 @@ interface Props {
   availableOf: (spoolId: string) => number;
   disabled?: boolean;
   showErrors?: boolean;
+  /** Pode gravar mesmo que as bobinas não cheguem (a bobina fica a 0 g); o aviso fica, mas não impede. */
+  allowShort?: boolean;
   onChange: (slots: Slot[]) => void;
 }
 
+const round2 = (n: number) => Math.round(n * 100) / 100;
 const colorName = (s: FilamentDto | undefined) => s?.color || s?.name || '';
 
 /**
  * Bobinas de cada filamento de uma linha. As gramas distribuem-se sozinhas: cada bobina dá o que tem
  * e a última dá o resto. Se não chegar, aparece o aviso para juntar outra bobina da mesma cor.
  */
-export function LineFilaments({ name, quantity, slots, allocs, options, slotOptions, spoolsById, availableOf, disabled, showErrors, onChange }: Props) {
+export function LineFilaments({ name, quantity, slots, allocs, options, slotOptions, spoolsById, availableOf, disabled, showErrors, allowShort, onChange }: Props) {
   const setSlot = (i: number, spoolIds: string[]) => onChange(slots.map((s, k) => (k === i ? { ...s, spoolIds } : s)));
 
   return (
@@ -65,6 +68,9 @@ export function LineFilaments({ name, quantity, slots, allocs, options, slotOpti
         const a = allocs[i];
         const lastId = [...slot.spoolIds].reverse().find(Boolean);
         const last = lastId ? spoolsById.get(lastId) : undefined;
+        const short = !!a && a.missing > 0 && !!last;
+        /** Já há uma linha vazia à espera da bobina que cobre a falta. */
+        const pending = slot.spoolIds.some((x) => !x);
         return (
           <Box key={i} sx={{ display: 'grid', gap: 0.75, gridTemplateColumns: { xs: '1fr', '@600': '150px minmax(0, 1fr)' }, alignItems: 'start' }}>
             <Box sx={{ pt: { '@600': 0.9 } }}>
@@ -144,6 +150,11 @@ export function LineFilaments({ name, quantity, slots, allocs, options, slotOpti
                         usa {formatGrams(used)}
                       </Typography>
                     )}
+                    {!id && short && (
+                      <Typography variant="caption" className="tabular" sx={{ whiteSpace: 'nowrap', minWidth: 72, textAlign: 'right', color: 'warning.dark', fontWeight: 600 }}>
+                        faltam {formatGrams(a!.missing)}
+                      </Typography>
+                    )}
                     {k > 0 && !disabled && (
                       <Tooltip title="Retirar esta bobina">
                         <IconButton size="small" aria-label={`Retirar a bobina ${k + 1} do filamento ${i + 1}`} onClick={() => setSlot(i, slot.spoolIds.filter((_, j) => j !== k))}>
@@ -154,21 +165,27 @@ export function LineFilaments({ name, quantity, slots, allocs, options, slotOpti
                   </Stack>
                 );
               })}
-              {a && a.missing > 0 && last && (
-                <Alert
-                  severity="warning"
-                  sx={{ py: 0.25, '& .MuiAlert-message': { fontSize: '0.8125rem' }, '& .MuiAlert-action': { alignItems: 'center', pt: 0 } }}
-                  action={
-                    !disabled && (
-                      <Button size="small" color="inherit" startIcon={<AddRounded />} onClick={() => setSlot(i, [...slot.spoolIds, ''])} sx={{ whiteSpace: 'nowrap' }}>
-                        Adicionar bobina
-                      </Button>
-                    )
-                  }
-                >
-                  A bobina «{last.name}» só tem {formatGrams(a.lastAvailable)}: faltam <b>{formatGrams(a.missing)}</b> para imprimir este filamento. Adicione uma nova bobina
-                  {colorName(last) ? ` com a cor ${colorName(last)}` : ''}.
+              {short && (
+                <Alert severity="warning" sx={{ py: 0.25, '& .MuiAlert-message': { fontSize: '0.8125rem' } }}>
+                  {slot.spoolIds.filter(Boolean).length > 1
+                    ? `As bobinas escolhidas só cobrem ${formatGrams(round2(a!.need - a!.missing))} dos ${formatGrams(a!.need)} deste filamento.`
+                    : `A bobina «${last!.name}» só tem ${formatGrams(a!.lastAvailable)} e este filamento precisa de ${formatGrams(a!.need)}.`}{' '}
+                  Adicione outra bobina
+                  {colorName(last) ? ` com a cor ${colorName(last)}` : ''} para cobrir os <b>{formatGrams(a!.missing)}</b> em falta
+                  {allowShort ? `, ou guarde na mesma (a bobina «${last!.name}» fica a 0 g).` : '.'}
                 </Alert>
+              )}
+              {short && !pending && !disabled && (
+                <Button
+                  size="small"
+                  variant="outlined"
+                  color="warning"
+                  startIcon={<AddRounded />}
+                  onClick={() => setSlot(i, [...slot.spoolIds, ''])}
+                  sx={{ alignSelf: 'flex-start' }}
+                >
+                  Adicionar bobina ({formatGrams(a!.missing)} em falta)
+                </Button>
               )}
             </Stack>
           </Box>

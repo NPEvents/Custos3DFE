@@ -182,10 +182,7 @@ function useCrumbs(): Array<{ label: string; to?: string }> {
     return [{ label: 'Encomendas', to: '/encomendas' }, { label: 'Detalhe' }];
   }
   if (parts[0] === 'stock') {
-    if (parts.length === 1) return [{ label: 'Stock' }];
-    if (parts[1] === 'novo') return [{ label: 'Stock', to: '/stock' }, { label: 'Novo stock' }];
-    if (UUID.test(parts[1]) && parts[2] === 'editar') return [{ label: 'Stock', to: '/stock' }, { label: 'Detalhe', to: `/stock/${parts[1]}` }, { label: 'Editar' }];
-    return [{ label: 'Stock', to: '/stock' }, { label: 'Detalhe' }];
+    return [{ label: 'Stock' }];
   }
   if (parts[0] === 'vendas') return [{ label: 'Vendas' }];
   if (parts[0] === 'custos' && parts.length === 1) return [{ label: 'Custos' }];

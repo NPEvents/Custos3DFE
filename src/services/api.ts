@@ -17,6 +17,8 @@ import type {
   SalesListDto,
   SalesQuery,
   StockAdjustInput,
+  StockCreateInput,
+  StockEditInput,
   StockAvailableQuery,
   StockItemDto,
   CalculationHistoryDto,
@@ -129,6 +131,8 @@ export const api = {
   stock: {
     items: (q: StockAvailableQuery, signal?: AbortSignal) => request<StockItemDto[]>('GET', `/api/stock/items${qs(q)}`, undefined, signal),
     adjust: (id: string, b: StockAdjustInput) => request<StockItemDto>('PATCH', `/api/stock/items/${id}`, b),
+    create: (b: StockCreateInput) => request<StockItemDto[]>('POST', '/api/stock/items', b),
+    edit: (id: string, b: StockEditInput) => request<StockItemDto>('PUT', `/api/stock/items/${id}`, b),
   },
 
   orders: {

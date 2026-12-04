@@ -231,9 +231,27 @@ const isWebUrl = (v: string) => {
   }
 };
 
+/** Uma medida em mm: opcional, > 0, no máximo 1 casa decimal. */
+const dimensionMm = (label: string) =>
+  z
+    .number({ error: `${label}: indique um número.` })
+    .positive(`${label} tem de ser maior que 0.`)
+    .max(10_000, `${label}: máximo 10 000 mm.`)
+    .refine((v) => Math.abs(v * 10 - Math.round(v * 10)) < 1e-9, `${label}: no máximo 1 casa decimal.`)
+    .nullish()
+    .transform((v) => v ?? null);
+
+/** Comprimento × largura × altura (mm). Sem nenhuma medida fica null. */
+const productDimensionsSchema = z
+  .object({ lengthMm: dimensionMm('O comprimento'), widthMm: dimensionMm('A largura'), heightMm: dimensionMm('A altura') })
+  .nullish()
+  .transform((d) => (d && (d.lengthMm !== null || d.widthMm !== null || d.heightMm !== null) ? d : null));
+
 export const productInputSchema = z.object({
   name: trimmed('O nome do produto', 200),
   ...productFields,
+  /** Tamanho do modelo (mm). */
+  dimensions: productDimensionsSchema,
   printStatus: z.enum(PRINT_STATUSES, { error: 'Estado inválido.' }).default('pending'),
   notes: optionalText(2000),
   /**
@@ -353,7 +371,6 @@ export type OrderItemInput = z.input<typeof orderItemInputSchema>;
 export const orderInputSchema = z
   .object({
     kind: z.enum(ORDER_KINDS).default('order'),
-    /** Obrigatório nas encomendas; num stock é opcional (descrição). */
     customerName: z.string().trim().max(160, 'Máximo 160 caracteres.').default(''),
     /** Obrigatório nas encomendas; ignorado num stock. */
     contactSource: z.enum(CONTACT_SOURCES, { error: 'Indique a fonte de contacto.' }).nullish(),
@@ -362,10 +379,9 @@ export const orderInputSchema = z
     items: z.array(orderItemInputSchema).min(1, 'Adicione pelo menos um produto.').max(200, 'Demasiados produtos.'),
   })
   .superRefine((v, ctx) => {
+    // Os produtos em stock criam-se e corrigem-se na página Stock (/api/stock/items)
     if (v.kind === 'stock') {
-      v.items.forEach((it, i) => {
-        if (it.stockItemId) ctx.addIssue({ code: 'custom', path: ['items', i, 'stockItemId'], message: 'Um stock não pode usar produtos de outro stock.' });
-      });
+      ctx.addIssue({ code: 'custom', path: ['kind'], message: 'O stock cria-se na página Stock.' });
       return;
     }
     if (!v.customerName) ctx.addIssue({ code: 'custom', path: ['customerName'], message: 'O nome do cliente é obrigatório.' });
@@ -426,6 +442,29 @@ export const stockAdjustSchema = z
   })
   .refine((v) => v.delta < 0 || (v.filaments?.length ?? 0) > 0, { path: ['filaments'], message: 'Escolha as bobinas de cada filamento.' });
 export type StockAdjustInput = z.input<typeof stockAdjustSchema>;
+
+const stockQuantity = z.number({ error: 'Indique a quantidade.' }).int('Quantidade inteira.').min(1, 'A quantidade mínima é 1.').max(10_000, 'Quantidade demasiado elevada.');
+const stockFilaments = orderItemInputSchema.shape.filaments.refine((v) => (v?.length ?? 0) > 0, 'Escolha as bobinas de cada filamento.');
+
+/**
+ * Pôr um produto no stock: por cada cor (bobinas de cada filamento), quantas unidades há. O
+ * filamento é descontado das bobinas; a mesma cor de um produto já em stock junta-se a ele.
+ */
+export const stockCreateSchema = z.object({
+  productId: z.uuid('Selecione um produto.'),
+  entries: z
+    .array(z.object({ quantity: stockQuantity, filaments: stockFilaments }))
+    .min(1, 'Indique pelo menos uma cor.')
+    .max(50, 'Demasiadas cores.'),
+});
+export type StockCreateInput = z.input<typeof stockCreateSchema>;
+
+/**
+ * Corrigir um produto em stock (quantidade e bobinas/cor). As bobinas acertam-se: devolve-se o
+ * filamento das unidades que lá estavam e desconta-se o das novas.
+ */
+export const stockEditSchema = z.object({ quantity: stockQuantity, filaments: stockFilaments });
+export type StockEditInput = z.input<typeof stockEditSchema>;
 export type SalesParams = z.output<typeof salesQuerySchema>;
 
 // ---------------------------------------------------------------------------

@@ -58,6 +58,10 @@ interface Form {
   notes: string;
   imageRef: string;
   modelUrl: string;
+  /** Tamanho do modelo (mm). */
+  lengthMm: string;
+  widthMm: string;
+  heightMm: string;
   extras: ExtraLine[];
 }
 
@@ -74,6 +78,9 @@ const emptyForm = (): Form => ({
   notes: '',
   imageRef: '',
   modelUrl: '',
+  lengthMm: '',
+  widthMm: '',
+  heightMm: '',
   extras: [],
 });
 
@@ -90,8 +97,21 @@ const fromProduct = (p: ProductDto): Form => ({
   notes: p.notes ?? '',
   imageRef: p.imageRef ?? '',
   modelUrl: p.modelUrl ?? '',
+  lengthMm: toInputText(p.dimensions?.lengthMm ?? null),
+  widthMm: toInputText(p.dimensions?.widthMm ?? null),
+  heightMm: toInputText(p.dimensions?.heightMm ?? null),
   extras: p.extras.map((e) => ({ ...e, quantity: toInputText(e.quantity) })),
 });
+
+/** Medida opcional: vazio = null. */
+const dim = (s: string) => (s.trim() === '' ? null : numOrNaN(parseDecimal(s)));
+
+/** Comprimento, largura e altura do modelo (mm). */
+const DIMENSIONS = [
+  { key: 'lengthMm', label: 'Comprimento', placeholder: 'Ex.: 120' },
+  { key: 'widthMm', label: 'Largura', placeholder: 'Ex.: 80' },
+  { key: 'heightMm', label: 'Altura', placeholder: 'Ex.: 45' },
+] as const;
 
 const int = (s: string) => {
   const n = parseDecimal(s);
@@ -113,6 +133,7 @@ function toPayload(f: Form) {
     notes: f.notes || null,
     imageRef: f.imageRef.trim() || null,
     modelUrl: f.modelUrl.trim() || null,
+    dimensions: { lengthMm: dim(f.lengthMm), widthMm: dim(f.widthMm), heightMm: dim(f.heightMm) },
     extras: f.extras.map((e) => ({ costId: e.costId, quantity: extraQty(e) })),
   };
 }
@@ -238,6 +259,15 @@ export function ProductFormPage() {
       const msg = filamentError(f.grams);
       if (msg) errs[`filaments.${i}`] = msg;
     });
+    // Medidas: o erro fica no campo certo
+    const dims = productInputSchema.shape.dimensions.safeParse(b.dimensions);
+    if (!dims.success) {
+      for (const issue of dims.error.issues) {
+        const k = `dimensions.${String(issue.path[0])}`;
+        errs[k] ??= issue.message;
+      }
+      delete errs.dimensions;
+    }
     if (errs.filaments && form.filaments.length > 0 && form.filaments.every((f) => !filamentError(f.grams))) delete errs.filaments;
     setErrors(errs);
     if (Object.keys(errs).length > 0) {
@@ -315,6 +345,29 @@ export function ProductFormPage() {
                 {...field('modelUrl', 'modelUrl', 'Página do modelo no MakerWorld, Printables, Thingiverse ou outra plataforma.')}
                 slotProps={{ htmlInput: { inputMode: 'url', autoComplete: 'off' } }}
               />
+              <Box role="group" aria-labelledby="dimensions-label">
+                <Typography id="dimensions-label" component="div" variant="body2" sx={{ fontWeight: 500, mb: 0.75 }}>
+                  Tamanho do modelo (opcional)
+                </Typography>
+                <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: { xs: '1fr', sm: 'repeat(3, minmax(0, 1fr))' } }}>
+                  {DIMENSIONS.map((d) => (
+                    <DecimalField
+                      key={d.key}
+                      label={d.label}
+                      placeholder={d.placeholder}
+                      {...field(d.key, `dimensions.${d.key}`)}
+                      onChange={(e) => {
+                        const v = e.target.value.replace(/[^0-9.,]/g, '').slice(0, 8);
+                        setForm((f) => ({ ...f, [d.key]: v }));
+                      }}
+                      slotProps={{ input: { endAdornment: <InputAdornment position="end">mm</InputAdornment> } }}
+                    />
+                  ))}
+                </Box>
+                <Typography variant="caption" component="div" sx={{ mt: 0.75 }}>
+                  Comprimento × largura × altura da peça impressa, em milímetros.
+                </Typography>
+              </Box>
             </Stack>
           </SectionCard>
 

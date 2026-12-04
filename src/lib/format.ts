@@ -21,6 +21,9 @@ export const matchesSearch = (text: string, search: string): boolean =>
     .every((w) => fold(text).includes(w));
 export const formatEuros = (euros: number): string => eur.format(euros);
 export const formatNumber = (n: number, min = 0, max = 2): string => num(min, max).format(n);
+/** Tamanho do modelo: «120,5 × 80 × 40 mm» (comprimento × largura × altura; «—» na que falta). */
+export const formatDimensions = (d: { lengthMm: number | null; widthMm: number | null; heightMm: number | null }): string =>
+  `${[d.lengthMm, d.widthMm, d.heightMm].map((v) => (v === null ? '—' : num(0, 1).format(v))).join(' × ')} mm`;
 export const formatGrams = (g: number): string => `${num(0, 2).format(g)} g`;
 export const formatPercent = (p: number): string => `${num(0, 2).format(p)} %`;
 export const formatFactor = (f: number): string => num(2, 4).format(f);

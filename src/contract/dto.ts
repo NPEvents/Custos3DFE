@@ -1,7 +1,7 @@
 // ⚠️ Ficheiro gerado por `npm run sync-contract` a partir de backend/src/contract. Não editar aqui.
 /** Tipos das respostas da API (JSON). */
 import type { OrderItemExtra, ProductExtra } from './extras.js';
-import type { OrderItemFilament, ProductFilament, StockColor } from './materials.js';
+import type { OrderItemFilament, ProductDimensions, ProductFilament, StockColor } from './materials.js';
 import type { ContactSource, MovementType, OrderKind, OrderStatus, PrintStatus, StockStatus } from './schemas.js';
 
 export interface ApiErrorBody {
@@ -156,6 +156,8 @@ export interface ProductDto extends ProductCalculationDto {
   imageUrl: string | null;
   /** Página do modelo 3D (MakerWorld, Printables…). */
   modelUrl: string | null;
+  /** Tamanho do modelo em mm (null = não indicado). */
+  dimensions: ProductDimensions | null;
   snapshot: ProductSnapshotDto;
   calculationVersion: number;
   createdAt: string;
@@ -198,9 +200,21 @@ export interface DashboardSummaryDto {
   /** Custo total = custos + impressoras + filamentos + produção. */
   overallCost: { costsCents: number; printersCents: number; filamentsCents: number; productionCents: number; totalCents: number };
   statusCounts: Record<PrintStatus, number>;
+  /** Produto mais vendido (unidades em encomendas vendidas; empate: maior valor). null = ainda sem vendas. */
+  topProduct: TopProductDto | null;
   recentProducts: ProductDto[];
   spools: FilamentDto[];
   stockAlerts: FilamentDto[];
+}
+
+export interface TopProductDto {
+  /** null se o produto já foi eliminado do catálogo. */
+  productId: string | null;
+  name: string;
+  /** Unidades vendidas. */
+  quantity: number;
+  /** Valor vendido. */
+  revenueCents: number;
 }
 
 export interface SystemStatusDto {
@@ -297,6 +311,11 @@ export interface StockItemDto {
   priceCents: number | null;
   /** Filamentos do produto (gramas por unidade), para escolher bobinas ao adicionar mais. null = produto eliminado. */
   filaments: ProductFilament[] | null;
+  /**
+   * Bobinas da última impressão (por filamento, gramas por unidade): para editar, mostram as bobinas
+   * de onde saiu o filamento. null = desconhecidas (stock antigo).
+   */
+  usedFilaments: OrderItemFilament[] | null;
   extras: OrderItemExtra[];
   updatedAt: string;
 }

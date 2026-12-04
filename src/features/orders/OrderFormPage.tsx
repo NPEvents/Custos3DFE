@@ -282,7 +282,7 @@ export function OrderFormPage({ kind = 'order' }: { kind?: OrderKind }) {
   const unitCostOf = (l: Line, allocs: SlotAlloc[] | null): { cents: number; estimated: boolean } => {
     if (l.stock) return { cents: l.costCents, estimated: false };
     const fallback = { cents: l.costCents - deducted(l), estimated: !!l.slots };
-    if (!l.slots || !allocs || l.baseCostCents === null || allocs.some((a) => a.incomplete || a.missing > 0)) return fallback;
+    if (!l.slots || !allocs || l.baseCostCents === null || allocs.some((a) => a.incomplete)) return fallback;
     const q = qtyOf(l);
     if (!Number.isInteger(q) || q < 1) return fallback;
     const filamentsUsed = l.slots.map((slot, i) => ({
@@ -319,8 +319,8 @@ export function OrderFormPage({ kind = 'order' }: { kind?: OrderKind }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lines, allocation, spoolsById]);
 
-  /** Bobinas por escolher ou que não chegam. */
-  const spoolProblems = allocation.perLine.some((a) => a?.some((s) => s.incomplete || s.missing > 0));
+  /** Bobinas por escolher. (Se uma bobina não chega, grava na mesma: a bobina fica a 0 g.) */
+  const spoolProblems = allocation.perLine.some((a) => a?.some((s) => s.incomplete));
   /** Várias encomendas iguais: cada bobina tem de chegar para todas. */
   const copiesShortage = useMemo(() => {
     if (copyCount <= 1) return null;
@@ -391,8 +391,7 @@ export function OrderFormPage({ kind = 'order' }: { kind?: OrderKind }) {
     const lineErr = Object.keys(errs).find((k) => k === 'items') ? errs.items : undefined;
     if (!totals.valid) errs.items = 'Verifique as quantidades (inteiro ≥ 1) e os preços dos produtos.';
     else if (stockShort.length > 0) errs.items = `Só há ${stockMax(stockShort[0]!)} de «${stockShort[0]!.productName}» em stock. Reduza a quantidade.`;
-    else if (spoolProblems) errs.items = 'Escolha a bobina de cada filamento. Onde uma bobina não chega, adicione outra.';
-    else if (copiesShortage) errs.items = `A bobina «${copiesShortage.name}» não chega para ${copyCount} encomendas iguais.`;
+    else if (spoolProblems) errs.items = 'Escolha a bobina de cada filamento.';
     else if (lineErr) errs.items = lineErr;
     setErrors(errs);
     if (Object.keys(errs).length > 0) {
@@ -733,6 +732,7 @@ export function OrderFormPage({ kind = 'order' }: { kind?: OrderKind }) {
                             availableOf={availableOf}
                             disabled={sold || l.locked}
                             showErrors={submitted}
+                            allowShort
                             onChange={(slots) => update(l.key, { slots })}
                           />
                         ) : (
@@ -798,12 +798,12 @@ export function OrderFormPage({ kind = 'order' }: { kind?: OrderKind }) {
                 placeholder="1"
                 value={copies}
                 onChange={(e) => setCopies(e.target.value.replace(/\D/g, ''))}
-                error={copyCount > 50 || !!copiesShortage}
+                error={copyCount > 50}
                 helperText={
                   copyCount > 50
                     ? 'Máximo de 50 de cada vez.'
                     : copiesShortage
-                      ? `A bobina «${copiesShortage.name}» tem ${formatGrams(copiesShortage.available)}; para ${copyCount} encomendas são precisas ${formatGrams(copiesShortage.need)}.`
+                      ? `A bobina «${copiesShortage.name}» tem ${formatGrams(copiesShortage.available)}; para ${copyCount} encomendas são precisas ${formatGrams(copiesShortage.need)}. Pode criar na mesma: a bobina fica a 0 g.`
                     : copyCount > 1
                       ? `Cria ${copyCount} encomendas separadas, cada uma com o seu número. Total: ${formatCents(totals.total * copyCount)}.`
                       : 'Para criar várias encomendas iguais de uma vez.'

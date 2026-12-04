@@ -13,7 +13,7 @@ import { PrintStatusMenu } from '../../components/status';
 import { useToast } from '../../components/toast';
 import { ErrorState, KeyValueRow, LoadingState, PageHeader, SectionCard } from '../../components/ui';
 import { useCalcHistory, useInvalidateAll, useProduct } from '../../hooks/queries';
-import { formatCents, formatDateTime, formatDuration, formatFactor, formatFilamentCount, formatGrams, formatNumber, formatPercent, formatPerHour } from '../../lib/format';
+import { formatCents, formatDateTime, formatDuration, formatFactor, formatFilamentCount, formatGrams, formatNumber, formatPercent, formatPerHour, formatDimensions } from '../../lib/format';
 import { api, apiUrl, errorMessage } from '../../services/api';
 import { useDeleteProduct } from './useDeleteProduct';
 
@@ -78,7 +78,8 @@ export function ProductDetailPage() {
                   <KeyValueRow key={i} label={`Filamento ${i + 1}`} value={formatGrams(f.grams)} />
                 ))}
                 {p.filaments.length > 1 && <KeyValueRow label="Total de filamento" value={formatGrams(p.filamentGrams)} />}
-                <KeyValueRow textValue label="Impressora" value={p.printer.name} last />
+                <KeyValueRow textValue label="Impressora" value={p.printer.name} last={!p.dimensions} />
+                {p.dimensions && <KeyValueRow label="Tamanho (C × L × A)" value={formatDimensions(p.dimensions)} last />}
               </Box>
               <Box>
                 <Divider sx={{ display: { '@500': 'none' } }} />

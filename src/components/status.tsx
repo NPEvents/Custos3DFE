@@ -2,9 +2,9 @@ import CheckCircleOutlineRounded from '@mui/icons-material/CheckCircleOutlineRou
 import ExpandMoreRounded from '@mui/icons-material/ExpandMoreRounded';
 import HighlightOffRounded from '@mui/icons-material/HighlightOffRounded';
 import ScheduleRounded from '@mui/icons-material/ScheduleRounded';
-import { Box, ButtonBase, CircularProgress, LinearProgress, ListSubheader, Menu, MenuItem, Stack, Typography } from '@mui/material';
+import { Box, ButtonBase, CircularProgress, Divider, LinearProgress, ListSubheader, Menu, MenuItem, Stack, Typography } from '@mui/material';
 import { PRINT_STATUS_LABELS, PRINT_STATUSES, type PrintStatus, type StockStatus } from '../contract';
-import { useState, type ReactElement } from 'react';
+import { useState, type ReactElement, type ReactNode } from 'react';
 import { useSetPrintStatus } from '../hooks/queries';
 import { errorMessage } from '../services/api';
 import { tokens } from '../theme/theme';
@@ -147,7 +147,7 @@ export function StockBar({ current, initial, status }: { current: number; initia
   );
 }
 
-export function StatTile({ label, value, hint, icon, color }: { label: string; value: string; hint: string; icon: ReactElement; color?: string }) {
+export function StatTile({ label, value, hint, icon, color, footer }: { label: string; value: string; hint: string; icon: ReactElement; color?: string; footer?: ReactNode }) {
   return (
     <Stack sx={{ height: '100%' }}>
       <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'flex-start', gap: 1 }}>
@@ -164,6 +164,12 @@ export function StatTile({ label, value, hint, icon, color }: { label: string; v
       <Typography variant="caption" sx={{ mt: 0.5, fontSize: '0.8125rem' }}>
         {hint}
       </Typography>
+      {footer && (
+        <>
+          <Divider sx={{ mt: 'auto', pt: 1.5 }} />
+          <Box sx={{ pt: 1.25 }}>{footer}</Box>
+        </>
+      )}
     </Stack>
   );
 }

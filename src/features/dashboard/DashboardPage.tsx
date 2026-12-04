@@ -20,6 +20,10 @@ import { formatCents, formatDate, formatFilamentCount, formatGrams } from '../..
 import { errorMessage } from '../../services/api';
 import { tokens } from '../../theme/theme';
 
+/** Bobinas visíveis no card «Stock de filamentos» (o resto com scroll) e a altura de cada uma. */
+const SPOOLS_VISIBLE = 10;
+const SPOOL_ROW_PX = 32;
+
 export function DashboardPage() {
   const { data, isLoading, error, refetch } = useDashboard();
   const navigate = useNavigate();
@@ -44,7 +48,13 @@ export function DashboardPage() {
         <Stack spacing={2.5}>
           <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: 'repeat(2, 1fr)', md: 'repeat(12, 1fr)' } }}>
             {[
-              { label: 'Produtos registados', value: String(data.productCount), hint: 'Total de impressões registadas', icon: <ViewInArOutlined fontSize="small" /> },
+              {
+                label: 'Produtos registados',
+                value: String(data.productCount),
+                hint: 'Total de impressões registadas',
+                icon: <ViewInArOutlined fontSize="small" />,
+                footer: <TopProduct top={data.topProduct} />,
+              },
               { label: 'Custo de produção', value: formatCents(data.totalCostCents), hint: 'Soma dos custos de produção', icon: <LayersOutlined fontSize="small" /> },
               {
                 label: 'Custo total',
@@ -164,9 +174,16 @@ export function DashboardPage() {
                   </Link>
                 </Typography>
               ) : (
-                <Stack spacing={2}>
+                // Mostra até 10 bobinas; as restantes veem-se com scroll dentro do card
+                <Stack
+                  spacing={2}
+                  role="list"
+                  aria-label="Bobinas por concluir"
+                  tabIndex={data.spools.length > SPOOLS_VISIBLE ? 0 : undefined}
+                  sx={{ maxHeight: SPOOLS_VISIBLE * SPOOL_ROW_PX + (SPOOLS_VISIBLE - 1) * 16, overflowY: 'auto', pr: data.spools.length > SPOOLS_VISIBLE ? 1 : 0, mr: data.spools.length > SPOOLS_VISIBLE ? -1 : 0 }}
+                >
                   {data.spools.map((s) => (
-                    <Box key={s.id}>
+                    <Box key={s.id} role="listitem">
                       <Stack direction="row" sx={{ justifyContent: 'space-between', mb: 0.75, gap: 1 }}>
                         <Stack direction="row" spacing={1} sx={{ alignItems: 'center', minWidth: 0 }}>
                           <ColorDot hex={s.colorHex} />
@@ -188,6 +205,39 @@ export function DashboardPage() {
         </Stack>
       )}
     </>
+  );
+}
+
+/** Produto mais vendido (unidades em encomendas vendidas), com link para o produto se ainda existir. */
+function TopProduct({ top }: { top: DashboardSummaryDto['topProduct'] }) {
+  return (
+    <Box sx={{ minWidth: 0 }}>
+      <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'baseline', gap: 1 }}>
+        <Typography variant="caption" sx={{ fontSize: '0.8125rem' }}>
+          Mais vendido
+        </Typography>
+        {top && (
+          <Typography variant="caption" className="tabular" sx={{ fontSize: '0.8125rem', flexShrink: 0 }}>
+            {top.quantity === 1 ? '1 un.' : `${top.quantity} un.`}
+          </Typography>
+        )}
+      </Stack>
+      {top ? (
+        <Typography
+          variant="body2"
+          noWrap
+          title={top.name}
+          sx={{ display: 'block', fontWeight: 600, color: 'text.primary', textDecoration: 'none', '&:hover': { textDecoration: top.productId ? 'underline' : 'none' } }}
+          {...(top.productId ? { component: Link, to: `/produtos/${top.productId}` } : {})}
+        >
+          {top.name}
+        </Typography>
+      ) : (
+        <Typography variant="body2" sx={{ color: 'text.secondary' }}>
+          Ainda sem vendas
+        </Typography>
+      )}
+    </Box>
   );
 }
 

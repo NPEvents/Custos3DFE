@@ -18,6 +18,13 @@ export interface ProductFilament {
 }
 
 /** Uma bobina usada num filamento da linha (snapshot do preço no momento da encomenda). */
+/** Tamanho do modelo impresso, em milímetros (cada medida é opcional). */
+export interface ProductDimensions {
+  lengthMm: number | null;
+  widthMm: number | null;
+  heightMm: number | null;
+}
+
 export interface OrderItemSpoolUse {
   spoolId: string;
   name: string;

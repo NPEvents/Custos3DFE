@@ -1,19 +1,20 @@
-import { Stack, Typography } from '@mui/material';
+import { Box, Stack, Tooltip } from '@mui/material';
 import type { StockColor } from '../../contract';
 import { ColorDot } from '../../components/color';
 
-/** Cores de um produto em stock (uma por filamento): bolinha + nome da bobina. */
-export function StockColors({ colors, variant = 'caption' }: { colors: StockColor[]; variant?: 'caption' | 'body2' }) {
+const label = (c: StockColor) => c.name || 'Sem cor';
+
+/** Cores de um produto em stock (uma por filamento): só as bolinhas; o nome aparece ao passar o rato. */
+export function StockColors({ colors, size = 14 }: { colors: StockColor[]; size?: number }) {
   if (colors.length === 0) return null;
   return (
-    <Stack direction="row" component="span" sx={{ flexWrap: 'wrap', columnGap: 1, rowGap: 0.25, alignItems: 'center', display: 'inline-flex' }} aria-label="Cores">
+    <Stack direction="row" component="span" role="list" aria-label={`Cores: ${colors.map(label).join(', ')}`} sx={{ display: 'inline-flex', flexWrap: 'wrap', gap: 0.5, alignItems: 'center', verticalAlign: 'middle' }}>
       {colors.map((c, i) => (
-        <Stack key={i} direction="row" spacing={0.5} component="span" sx={{ alignItems: 'center', minWidth: 0, display: 'inline-flex' }}>
-          <ColorDot hex={c.colorHex} size={10} />
-          <Typography variant={variant} component="span" noWrap color="text.secondary">
-            {c.name || 'Sem cor'}
-          </Typography>
-        </Stack>
+        <Tooltip key={i} title={label(c)}>
+          <Box component="span" role="listitem" aria-label={label(c)} sx={{ display: 'inline-flex', cursor: 'default' }}>
+            <ColorDot hex={c.colorHex} size={size} />
+          </Box>
+        </Tooltip>
       ))}
     </Stack>
   );
