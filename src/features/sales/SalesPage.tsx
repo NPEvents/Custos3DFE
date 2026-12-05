@@ -43,6 +43,7 @@ import { formatCents, formatDate, formatOrderNumber, todayYmd } from '../../lib/
 import { errorMessage } from '../../services/api';
 import { tokens } from '../../theme/theme';
 import { statusMenuItems, useOrderActions } from '../orders/useOrderActions';
+import { DirectSaleDialog } from './DirectSaleDialog';
 
 type SortKey = NonNullable<SalesQuery['sortBy']>;
 
@@ -107,6 +108,7 @@ export function SalesPage() {
   const navigate = useNavigate();
   const isMobile = useMediaQuery(useTheme().breakpoints.down('md'));
   const { ask, dialog } = useOrderActions();
+  const [creating, setCreating] = useState(false);
 
   const query: SalesQuery = useMemo(
     () => ({
@@ -162,9 +164,12 @@ export function SalesPage() {
         title="Vendas"
         subtitle="Encomendas vendidas e ganhos. O ganho é o valor de venda menos o custo de produção dos produtos."
         actions={
-          <Button variant="outlined" component={Link} to="/encomendas">
-            Ver encomendas
-          </Button>
+          <>
+            <Button variant="outlined" component={Link} to="/encomendas">
+              Ver encomendas
+            </Button>
+            <Button variant="contained" onClick={() => setCreating(true)}>Nova venda</Button>
+          </>
         }
       />
 
@@ -260,7 +265,7 @@ export function SalesPage() {
             <EmptyState
               icon={<EuroRounded />}
               title={query.from || query.to || query.search ? 'Sem vendas neste filtro' : 'Ainda não há vendas'}
-              description="Quando uma encomenda pronta for vendida, marque-a como «Vendida» na lista de encomendas e aparece aqui."
+              description="Registe uma venda a partir do stock ou marque uma encomenda como «Vendida»."
               action={
                 <Button variant="contained" component={Link} to="/encomendas?estado=ready">
                   Ver encomendas prontas
@@ -363,6 +368,7 @@ export function SalesPage() {
         </>
       )}
       {dialog}
+      {creating && <DirectSaleDialog onClose={() => setCreating(false)} />}
     </>
   );
 }

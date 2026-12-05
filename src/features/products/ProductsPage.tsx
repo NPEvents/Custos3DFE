@@ -46,7 +46,7 @@ import { EmptyState, ErrorState, LoadingState, PageHeader } from '../../componen
 import { usePrinters, useProducts } from '../../hooks/queries';
 import { formatCents, formatDate, formatDimensions, formatDuration, formatGrams, formatFilamentCount } from '../../lib/format';
 import { errorMessage } from '../../services/api';
-import { loadProductsForExport, productsSheetData } from './exportProducts';
+import { loadProductsForExport, productsCsv, productsSheetData } from './exportProducts';
 import { ProductsBulkBar } from './ProductsBulkBar';
 import { useDeleteProduct } from './useDeleteProduct';
 
@@ -184,6 +184,23 @@ export function ProductsPage() {
     }
   };
 
+  const exportCsv = async () => {
+    setExporting(true);
+    try {
+      const csv = productsCsv(await loadProductsForExport(query.includeB2B === true));
+      const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'produtos.csv';
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : errorMessage(e));
+    } finally {
+      setExporting(false);
+    }
+  };
+
   const filterLabel = (label: string) => (
     <Typography component="span" variant="caption" sx={{ display: 'block', mb: 0.75, fontWeight: 500, color: 'text.secondary' }}>
       {label}
@@ -199,6 +216,9 @@ export function ProductsPage() {
           <>
             <Button variant="outlined" startIcon={<FileDownloadOutlined />} onClick={exportProducts} disabled={exporting}>
               {exporting ? 'A exportar…' : 'Exportar Excel'}
+            </Button>
+            <Button variant="outlined" startIcon={<FileDownloadOutlined />} onClick={exportCsv} disabled={exporting}>
+              Exportar CSV
             </Button>
             <Button variant="contained" startIcon={<AddRounded />} component={Link} to="/produtos/novo">
               Adicionar produto

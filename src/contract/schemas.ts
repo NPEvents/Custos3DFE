@@ -392,6 +392,19 @@ export const orderInputSchema = z
   });
 export type OrderInput = z.input<typeof orderInputSchema>;
 
+export const directSaleInputSchema = z.object({
+  customerName: z.string().trim().min(1, 'O nome do cliente é obrigatório.').max(160, 'Máximo 160 caracteres.'),
+  contactSource: z.enum(CONTACT_SOURCES, { error: 'Indique a fonte de contacto.' }),
+  orderDate: z.iso.date('Data inválida.'),
+  notes: optionalText(2000),
+  items: z.array(z.object({
+    stockItemId: z.uuid('Selecione um produto em stock.'),
+    quantity: z.number().int().min(1).max(10_000),
+    unitPriceCents: money('O preço'),
+  })).min(1, 'Adicione pelo menos um produto.').max(200, 'Demasiados produtos.'),
+});
+export type DirectSaleInput = z.input<typeof directSaleInputSchema>;
+
 export const orderItemPrintedSchema = z.object({
   printed: z.boolean({ error: 'Indique true ou false.' }),
   source: z.enum(['new', 'stock']).optional(),
@@ -448,15 +461,16 @@ export type StockListQuery = z.input<typeof stockListQuerySchema>;
 
 /**
  * Ajustar a quantidade de um produto em stock: +N imprime mais (bobinas das mesmas cores, gastas
- * já); −N retira (ex.: partiu-se), mantendo o custo de produção salvo pedido em contrário.
- * As encomendas tiram e devolvem sozinhas.
+ * já); também pode registar peças existentes sem consumo de bobina. −N retira unidades.
  */
 export const stockAdjustSchema = z
   .object({
     delta: z.number({ error: 'Indique a quantidade.' }).int('Quantidade inteira.').min(-10_000).max(10_000).refine((v) => v !== 0, 'A quantidade não pode ser 0.'),
     filaments: orderItemInputSchema.shape.filaments,
+    existing: z.boolean().optional(),
   })
-  .refine((v) => v.delta < 0 || (v.filaments?.length ?? 0) > 0, { path: ['filaments'], message: 'Escolha as bobinas de cada filamento.' });
+  .refine((v) => v.delta < 0 || v.existing || (v.filaments?.length ?? 0) > 0, { path: ['filaments'], message: 'Escolha as bobinas de cada filamento.' })
+  .refine((v) => !v.existing || (v.delta > 0 && (v.filaments?.length ?? 0) === 0), { path: ['existing'], message: 'Peças existentes não consomem bobinas.' });
 export type StockAdjustInput = z.input<typeof stockAdjustSchema>;
 
 const stockQuantity = z.number({ error: 'Indique a quantidade.' }).int('Quantidade inteira.').min(1, 'A quantidade mínima é 1.').max(10_000, 'Quantidade demasiado elevada.');

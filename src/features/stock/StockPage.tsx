@@ -71,7 +71,7 @@ export function StockPage() {
     <>
       <PageHeader
         title="Stock"
-        subtitle="Produtos impressos sem encomenda, por produto e cores. Ao criar uma encomenda, escolha-os no separador «Stock»: saem daqui e não voltam a gastar filamento."
+        subtitle="Produtos disponíveis por produto e cor. Ao vender uma encomenda, as unidades escolhidas saem do stock sem voltar a gastar filamento."
         actions={newButton}
       />
 
@@ -134,6 +134,7 @@ export function StockPage() {
                         <TableCell>Cores</TableCell>
                         <TableCell align="center">Quantidade</TableCell>
                         <TableCell align="right">Custo/un.</TableCell>
+                        <TableCell align="right">Custo total</TableCell>
                         <TableCell align="right">Preço</TableCell>
                         <TableCell align="right">Lucro estimado/un.</TableCell>
                         <TableCell sx={{ width: 56 }} />
@@ -168,6 +169,9 @@ export function StockPage() {
                           </TableCell>
                           <TableCell align="right" className="tabular">
                             {formatCents(s.unitCostCents)}
+                          </TableCell>
+                          <TableCell align="right" className="tabular">
+                            {formatCents(s.unitCostCents * s.quantity)}
                           </TableCell>
                           <TableCell align="right" className="tabular">
                             {formatCents(s.priceCents)}

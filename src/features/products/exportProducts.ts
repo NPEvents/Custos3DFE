@@ -13,7 +13,7 @@ export async function loadProductsForExport(
   let total: number | undefined;
 
   for (let page = 1; total === undefined || products.length < total; page++) {
-    const result = await list({ page, pageSize, sortBy: 'createdAt', sortDir: 'desc', includeB2B });
+    const result = await list({ page, pageSize, sortBy: 'name', sortDir: 'asc', includeB2B });
     if (total !== undefined && result.total !== total) {
       throw new Error('A lista de produtos foi alterada durante a exportação. Tente novamente.');
     }
@@ -30,6 +30,24 @@ export async function loadProductsForExport(
     }
   }
   return products;
+}
+
+export function productsCsv(products: ProductDto[]): string {
+  const escape = (value: string) => {
+    const safe = /^[\s]*[=+\-@]/.test(value) ? `'${value}` : value;
+    return `"${safe.replaceAll('"', '""')}"`;
+  };
+  const rows = [
+    ['Nome', 'Tamanho (C × L × A)', 'Preço de venda (€)', 'URL do modelo', 'URL da imagem'],
+    ...products.map((p) => [
+      p.name,
+      p.dimensions ? formatDimensions(p.dimensions) : '',
+      p.actualSalePriceCents === null ? '' : (p.actualSalePriceCents / 100).toFixed(2).replace('.', ','),
+      p.modelUrl ?? '',
+      p.imageRef ?? '',
+    ]),
+  ];
+  return `\uFEFF${rows.map((row) => row.map(escape).join(';')).join('\r\n')}\r\n`;
 }
 
 export function productsSheetData(products: ProductDto[]): SheetData {

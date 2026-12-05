@@ -3,6 +3,7 @@ import { after, test } from 'node:test';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { createTheme, ThemeProvider } from '@mui/material/styles';
 import { MemoryRouter } from 'react-router-dom';
 import { createServer } from 'vite';
 
@@ -10,6 +11,10 @@ const vite = await createServer({ configFile: false, optimizeDeps: { noDiscovery
 after(() => vite.close());
 const { DashboardPage } = await vite.ssrLoadModule('/src/features/dashboard/DashboardPage.tsx');
 const { initialStockQuantities, validStockQuantities } = await vite.ssrLoadModule('/src/features/orders/useOrderActions.tsx');
+const { StockAdjustDialog } = await vite.ssrLoadModule('/src/features/stock/StockAdjustDialog.tsx');
+const { StockPage } = await vite.ssrLoadModule('/src/features/stock/StockPage.tsx');
+const { DirectSaleDialog } = await vite.ssrLoadModule('/src/features/sales/DirectSaleDialog.tsx');
+const { ToastProvider } = await vite.ssrLoadModule('/src/components/toast.tsx');
 
 test('dashboard distingue vendas realizadas, stock, despesas e eletricidade parcial', () => {
   const client = new QueryClient();
@@ -47,4 +52,42 @@ test('distribuição da venda respeita stock partilhado e permite escolher impre
   assert.equal(validStockQuantities(items, { a: 1, b: 2, c: 0 }), true);
   assert.equal(validStockQuantities(items, { a: 2, b: 2, c: 1 }), false);
   assert.equal(validStockQuantities(items, { a: 1, b: -1, c: 1 }), false);
+});
+
+test('adicionar stock oferece registo sem descontar bobina', () => {
+  const client = new QueryClient();
+  client.setQueryData(['filaments'], []);
+  const item = {
+    id: 'item', productId: 'product', productName: 'Peça', imageUrl: null, colors: [], quantity: 1,
+    unitCostCents: 194, priceCents: 500, filaments: [{ grams: 72 }], usedFilaments: null, extras: [],
+    untrackedQuantity: 0, updatedAt: '2026-01-01',
+  };
+  const theme = createTheme({ components: { MuiModal: { defaultProps: { disablePortal: true } } } });
+  const html = renderToStaticMarkup(React.createElement(ThemeProvider, { theme },
+    React.createElement(QueryClientProvider, { client },
+      React.createElement(ToastProvider, null, React.createElement(StockAdjustDialog, { item, mode: 'add', onClose: () => {} })))));
+  assert.ok(html.includes('Peças já existentes, sem descontar bobina'));
+});
+
+test('stock apresenta o custo total das unidades em cada linha', () => {
+  const client = new QueryClient();
+  client.setQueryData(['orders', 'stock-items', 'page', { search: undefined, page: 1, pageSize: 25 }], {
+    items: [{ id: 'item', productId: 'product', productName: 'Peça', imageUrl: null, colors: [], quantity: 2, unitCostCents: 194, priceCents: 500, filaments: [], usedFilaments: null, extras: [], untrackedQuantity: 0 }],
+    total: 1, totalUnits: 2, totalCostCents: 388, page: 1, pageSize: 25,
+  });
+  const html = renderToStaticMarkup(React.createElement(QueryClientProvider, { client },
+    React.createElement(MemoryRouter, null, React.createElement(ToastProvider, null, React.createElement(StockPage)))));
+  assert.ok(html.includes('Custo total'));
+  assert.match(html, /1,94\s*€/);
+  assert.match(html, /3,88\s*€/);
+});
+
+test('venda direta pede cliente e produtos do stock', () => {
+  const client = new QueryClient();
+  client.setQueryData(['orders', 'stock-items', { search: undefined, limit: 10 }], []);
+  const theme = createTheme({ components: { MuiModal: { defaultProps: { disablePortal: true } } } });
+  const html = renderToStaticMarkup(React.createElement(ThemeProvider, { theme },
+    React.createElement(QueryClientProvider, { client },
+      React.createElement(ToastProvider, null, React.createElement(DirectSaleDialog, { onClose: () => {} })))));
+  for (const text of ['Nova venda', 'Cliente', 'Pesquisar produto em stock', 'Registar venda']) assert.ok(html.includes(text), text);
 });

@@ -330,6 +330,7 @@ export interface StockItemDto {
    * de onde saiu o filamento. null = desconhecidas (stock antigo).
    */
   usedFilaments: OrderItemFilament[] | null;
+  untrackedQuantity: number;
   extras: OrderItemExtra[];
   updatedAt: string;
 }

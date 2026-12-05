@@ -6,7 +6,7 @@ import writeExcelFile from 'write-excel-file/node';
 
 const vite = await createServer({ configFile: false, optimizeDeps: { noDiscovery: true }, server: { middlewareMode: true }, appType: 'custom' });
 after(() => vite.close());
-const { loadProductsForExport, productsSheetData } = await vite.ssrLoadModule('/src/features/products/exportProducts.ts');
+const { loadProductsForExport, productsCsv, productsSheetData } = await vite.ssrLoadModule('/src/features/products/exportProducts.ts');
 const { dimensionCmError, dimensionCmToMm, dimensionMmToInput, formatDimensions } = await vite.ssrLoadModule('/src/lib/format.ts');
 
 test('converte centímetros sem alterar a precisão das medidas guardadas em milímetros', () => {
@@ -32,14 +32,20 @@ test('exporta todos os produtos de todas as páginas com o filtro B2B escolhido'
 
   assert.deepEqual(result, products);
   assert.deepEqual(queries, [
-    { page: 1, pageSize: 200, sortBy: 'createdAt', sortDir: 'desc', includeB2B: true },
-    { page: 2, pageSize: 200, sortBy: 'createdAt', sortDir: 'desc', includeB2B: true },
+    { page: 1, pageSize: 200, sortBy: 'name', sortDir: 'asc', includeB2B: true },
+    { page: 2, pageSize: 200, sortBy: 'name', sortDir: 'asc', includeB2B: true },
   ]);
 
   await loadProductsForExport(false, async (query) => {
     assert.equal(query.includeB2B, false);
     return { items: [], total: 0 };
   });
+});
+
+test('CSV protege fórmulas, escapa campos e conserva os preços', () => {
+  const csv = productsCsv([{ name: '=2+2', dimensions: null, actualSalePriceCents: 1250, modelUrl: 'https://example.com/a;"b"', imageRef: null }]);
+  assert.match(csv, /^\uFEFF"Nome";/);
+  assert.ok(csv.includes(`"'=2+2";"";"12,50";"https://example.com/a;""b""";""`));
 });
 
 test('interrompe a exportação se os produtos mudarem durante a paginação', async () => {

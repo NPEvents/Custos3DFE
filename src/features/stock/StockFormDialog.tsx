@@ -122,6 +122,7 @@ export function StockFormDialog({ open, item, onClose }: { open: boolean; item: 
   });
   const spoolProblems = allocs.some((a) => a.some((s) => s.incomplete || s.missing > 0));
   const deleted = !!product && product.filaments === null;
+  const untracked = (item?.untrackedQuantity ?? 0) > 0;
   const totalUnits = entries.reduce((s, e) => s + validQty(e), 0);
 
   const body = () =>
@@ -152,7 +153,7 @@ export function StockFormDialog({ open, item, onClose }: { open: boolean; item: 
 
   const submit = () => {
     setSubmitted(true);
-    if (!product || deleted || entries.length === 0 || qtyErrors.some(Boolean) || spoolProblems) return;
+    if (!product || deleted || untracked || entries.length === 0 || qtyErrors.some(Boolean) || spoolProblems) return;
     mutation.mutate();
   };
 
@@ -199,7 +200,9 @@ export function StockFormDialog({ open, item, onClose }: { open: boolean; item: 
               )}
             </Stack>
 
-            {deleted ? (
+            {untracked ? (
+              <Alert severity="warning">Este stock contém peças adicionadas sem consumo registado. Use + ou − para ajustar quantidades; a edição de bobinas só fica disponível quando essas peças saírem do stock.</Alert>
+            ) : deleted ? (
               <Alert severity="warning">O produto foi eliminado do catálogo: não dá para alterar as bobinas. Use o «−» para retirar unidades.</Alert>
             ) : (
               <Stack spacing={2}>
@@ -264,7 +267,7 @@ export function StockFormDialog({ open, item, onClose }: { open: boolean; item: 
         <Button variant="outlined" onClick={onClose} disabled={mutation.isPending}>
           Cancelar
         </Button>
-        <Button variant="contained" onClick={submit} disabled={mutation.isPending || !product || deleted}>
+        <Button variant="contained" onClick={submit} disabled={mutation.isPending || !product || deleted || untracked}>
           {mutation.isPending ? 'A guardar…' : edit ? 'Guardar' : `Pôr ${totalUnits} em stock`}
         </Button>
       </DialogActions>

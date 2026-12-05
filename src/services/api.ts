@@ -15,6 +15,7 @@ import type {
   OrderListDto,
   OrderListQuery,
   OrderStatus,
+  DirectSaleInput,
   SalesListDto,
   SalesQuery,
   StockAdjustInput,
@@ -157,6 +158,7 @@ export const api = {
   },
 
   sales: (q: SalesQuery) => request<SalesListDto>('GET', `/api/sales${qs(q)}`),
+  createSale: (b: DirectSaleInput) => request<OrderDto>('POST', '/api/sales', b),
 
   products: {
     list: (q: ProductListQuery) => request<ProductListDto>('GET', `/api/products${qs(q)}`),

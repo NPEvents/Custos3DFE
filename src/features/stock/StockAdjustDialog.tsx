@@ -1,4 +1,4 @@
-import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Stack, Typography } from '@mui/material';
+import { Alert, Box, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, Stack, Typography } from '@mui/material';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { allocateGrams, neededGrams, type FilamentDto, type StockColor, type StockItemDto } from '../../contract';
@@ -16,8 +16,7 @@ const keyOf = (c: { colorHex: string | null; name: string }) => (c.colorHex ? c.
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
 /**
- * +N / −N num produto em stock. +N = imprimir mais: escolhem-se as bobinas (só as da mesma cor) e o
- * filamento é gasto já. −N retira unidades (o filamento não volta).
+ * +N / −N num produto em stock, com opção de registar peças existentes sem consumo de bobina.
  */
 export function StockAdjustDialog({ item, mode, onClose }: { item: StockItemDto | null; mode: 'add' | 'remove'; onClose: () => void }) {
   const toast = useToast();
@@ -27,6 +26,7 @@ export function StockAdjustDialog({ item, mode, onClose }: { item: StockItemDto 
   const [qty, setQty] = useState('');
   const [slots, setSlots] = useState<Slot[]>([]);
   const [submitted, setSubmitted] = useState(false);
+  const [existing, setExisting] = useState(false);
   const add = mode === 'add';
   const n = qty.trim() === '' ? 1 : Number(qty);
 
@@ -43,6 +43,10 @@ export function StockAdjustDialog({ item, mode, onClose }: { item: StockItemDto 
       return want ? active.filter((s) => keyOf({ colorHex: s.colorHex, name: s.name }) === keyOf(want)) : active;
     };
   }, [filaments.data, item]);
+
+  useEffect(() => {
+    setExisting(false);
+  }, [item?.id, mode]);
 
   // Ao abrir: quantidade vazia (= 1) e, em cada filamento, a primeira bobina da cor com stock
   useEffect(() => {
@@ -72,13 +76,14 @@ export function StockAdjustDialog({ item, mode, onClose }: { item: StockItemDto 
   }, [slots, n, availableOf]);
 
   const qtyError = !Number.isInteger(n) || n < 1 ? 'Quantidade inteira ≥ 1.' : !add && item && n > item.quantity ? `Só há ${item.quantity} em stock.` : '';
-  const spoolError = add && allocs.some((a) => a.incomplete || a.missing > 0);
+  const spoolError = add && !existing && allocs.some((a) => a.incomplete || a.missing > 0);
 
   const mutation = useMutation({
     mutationFn: () =>
       api.stock.adjust(item!.id, {
         delta: add ? n : -n,
-        filaments: add
+        existing: add && existing,
+        filaments: add && !existing
           ? slots.map((slot, i) => ({
               spools: slot.spoolIds
                 .filter(Boolean)
@@ -96,7 +101,7 @@ export function StockAdjustDialog({ item, mode, onClose }: { item: StockItemDto 
             : `−${n} «${updated.productName}» (agora ${updated.quantity}).`,
       );
       await invalidate();
-      if (add) await qc.invalidateQueries({ queryKey: keys.filaments }); // o stock das bobinas mudou
+      if (add && !existing) await qc.invalidateQueries({ queryKey: keys.filaments });
       onClose();
     },
     onError: (e) => toast.error(errorMessage(e)),
@@ -124,21 +129,32 @@ export function StockAdjustDialog({ item, mode, onClose }: { item: StockItemDto 
             </Box>
           </Stack>
           <FormField
-            label={add ? 'Quantas unidades imprimiu?' : 'Quantas unidades retirar?'}
+            label={add ? 'Quantas unidades adicionar?' : 'Quantas unidades retirar?'}
             placeholder="1"
             autoFocus
             value={qty}
             onChange={(e) => setQty(e.target.value.replace(/\D/g, '').slice(0, 5))}
             error={submitted && !!qtyError}
-            helperText={(submitted && qtyError) || (add ? 'O filamento é descontado das bobinas escolhidas.' : 'Ex.: partiu-se ou foi oferecido. O filamento não volta às bobinas.')}
+            helperText={(submitted && qtyError) || (add ? (existing ? 'Usa o custo unitário atual deste stock.' : 'O filamento é descontado das bobinas escolhidas.') : 'Ex.: partiu-se ou foi oferecido. O filamento não volta às bobinas.')}
             slotProps={{ htmlInput: { inputMode: 'numeric' } }}
           />
-          {add && item.filaments === null && (
+          {add && (
+            <FormControlLabel
+              control={<Checkbox checked={existing} onChange={(e) => setExisting(e.target.checked)} disabled={mutation.isPending} />}
+              label="Peças já existentes, sem descontar bobina"
+            />
+          )}
+          {add && existing && (
+            <Alert severity="info" sx={{ mt: 1 }}>
+              Não regista consumo de filamento nem eletricidade. A edição das bobinas fica indisponível enquanto estas peças estiverem no stock; ao retirar ou vender, estas saem primeiro.
+            </Alert>
+          )}
+          {add && !existing && item.filaments === null && (
             <Alert severity="warning" sx={{ mt: 2 }}>
               O produto foi eliminado do catálogo: não dá para imprimir mais.
             </Alert>
           )}
-          {add && item.filaments && (
+          {add && !existing && item.filaments && (
             <Box sx={{ mt: 2 }}>
               <LineFilaments
                 name={item.productName}
@@ -166,7 +182,7 @@ export function StockAdjustDialog({ item, mode, onClose }: { item: StockItemDto 
         <Button variant="outlined" onClick={onClose} disabled={mutation.isPending}>
           Cancelar
         </Button>
-        <Button variant="contained" color={add ? 'primary' : 'error'} onClick={submit} disabled={mutation.isPending || (add && item?.filaments === null)}>
+        <Button variant="contained" color={add ? 'primary' : 'error'} onClick={submit} disabled={mutation.isPending || (add && !existing && item?.filaments === null)}>
           {mutation.isPending ? 'A guardar…' : add ? `Adicionar ${Number.isInteger(n) && n >= 1 ? n : ''}`.trim() : `Retirar ${Number.isInteger(n) && n >= 1 ? n : ''}`.trim()}
         </Button>
       </DialogActions>

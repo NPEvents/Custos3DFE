@@ -1,12 +1,13 @@
 import Inventory2Outlined from '@mui/icons-material/Inventory2Outlined';
 import SearchRounded from '@mui/icons-material/SearchRounded';
-import { Autocomplete, Box, InputAdornment, TextField, Typography } from '@mui/material';
+import { Alert, Autocomplete, Box, InputAdornment, TextField, Typography } from '@mui/material';
 import { useEffect, useState } from 'react';
 import type { StockItemDto } from '../../contract';
 import { ProductImage } from '../../components/ProductImage';
 import { useStockItems } from '../../hooks/queries';
 import { formatCents } from '../../lib/format';
 import { tokens } from '../../theme/theme';
+import { errorMessage } from '../../services/api';
 import { StockColors } from './StockColors';
 
 const units = (n: number) => (n === 1 ? '1 disponível' : `${n} disponíveis`);
@@ -23,7 +24,7 @@ export function StockSearch({ onSelect, reserved, error }: { onSelect: (s: Stock
     const t = setTimeout(() => setSearch(input.trim()), 200);
     return () => clearTimeout(t);
   }, [input]);
-  const { data, isFetching } = useStockItems({ search: search || undefined, limit: 10 });
+  const { data, isFetching, error: loadError } = useStockItems({ search: search || undefined, limit: 10 });
   const options = (data ?? []).filter((s) => s.quantity - reserved(s.id) > 0);
 
   return (
@@ -100,6 +101,7 @@ export function StockSearch({ onSelect, reserved, error }: { onSelect: (s: Stock
           />
         )}
       />
+      {loadError && <Alert severity="error" sx={{ mt: 1 }}>{errorMessage(loadError)}</Alert>}
       <Typography variant="caption" component="div" sx={{ mt: 0.75, display: 'flex', alignItems: 'center', gap: 0.5 }}>
         <Inventory2Outlined sx={{ fontSize: 14 }} />
         {error || 'Produtos já impressos: não gastam bobinas e o custo é o do stock.'}
