@@ -123,9 +123,9 @@ export function ProductDetailPage() {
             <KeyValueRow label="Preço sugerido com IVA" hint="sem IVA × (1 + IVA)" value={formatCents(p.suggestedSaleWithVatCents)} />
             <KeyValueRow label="Preço de venda praticado" value={p.actualSalePriceCents === null ? 'Ainda sem venda' : formatCents(p.actualSalePriceCents)} strong />
             <KeyValueRow
-              label="Valor M/H"
-              hint="venda ÷ duração"
-              value={p.valuePerPrintHourCents === null ? 'Não disponível' : `${formatCents(p.valuePerPrintHourCents)}/h`}
+              label="Lucro/h"
+              hint="(venda − custo total) ÷ duração"
+              value={p.profitPerPrintHourCents === null ? 'Não disponível' : `${formatCents(p.profitPerPrintHourCents)}/h`}
               last
             />
           </SectionCard>

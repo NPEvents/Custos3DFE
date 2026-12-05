@@ -137,8 +137,10 @@ export function useApplyOrder() {
   return async (o: OrderDto, previousStatus?: OrderDto['status']) => {
     qc.setQueryData(keys.order(o.id), o);
     qc.setQueriesData<OrderListDto>({ queryKey: ['orders', 'list'] }, (d) => d && { ...d, items: d.items.map((i) => (i.id === o.id ? o : i)) });
-    if (o.status !== previousStatus) {
-      await Promise.all([['orders', 'list'], ['orders', 'sales'], ['orders', 'stock-items']].map((queryKey) => qc.invalidateQueries({ queryKey })));
-    }
+    await Promise.all([
+      ...(o.status !== previousStatus ? [['orders', 'list'], ['orders', 'sales']].map((queryKey) => qc.invalidateQueries({ queryKey })) : []),
+      qc.invalidateQueries({ queryKey: ['orders', 'stock-items'] }),
+      ...[keys.filaments, keys.dashboard].map((queryKey) => qc.invalidateQueries({ queryKey, refetchType: 'none' })),
+    ]);
   };
 }

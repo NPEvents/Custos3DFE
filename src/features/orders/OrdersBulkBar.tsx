@@ -14,7 +14,8 @@ import { api } from '../../services/api';
 import { statusEffects } from './useOrderActions';
 
 /** Encomendas que mudam com o estado pedido: todas as que ainda não estão nele (as mesmas regras da API). */
-const eligible = (o: OrderDto, target: OrderStatus) => o.status !== target;
+const eligible = (o: OrderDto, target: OrderStatus) =>
+  o.status !== 'sold' && o.status !== target && !(o.inventoryFlow && target !== 'printing');
 const count = (n: number) => (n === 1 ? '1 encomenda' : `${n} encomendas`);
 
 type Dialog = { kind: 'status'; status: OrderStatus } | { kind: 'edit' } | { kind: 'delete' } | null;
@@ -96,8 +97,7 @@ export function OrdersBulkBar({ orders, selection }: { orders: OrderDto[]; selec
             ))}
           {able.length < selected.length && (
             <span>
-              {selected.length - able.length === 1 ? '1 selecionada é ignorada' : `${selected.length - able.length} selecionadas são ignoradas`}: já{' '}
-              {selected.length - able.length === 1 ? 'está' : 'estão'} neste estado.
+              {selected.length - able.length === 1 ? '1 selecionada é ignorada' : `${selected.length - able.length} selecionadas são ignoradas`}: já está neste estado, é definitiva ou exige confirmação individual.
             </span>
           )}
         </Stack>

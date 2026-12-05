@@ -579,7 +579,7 @@ export function ProductFormPage() {
         </Stack>
 
         <Box sx={{ position: { lg: 'sticky' }, top: { lg: tokens.topbarHeight + 24 } }}>
-          <CalcSummary preview={preview} loading={previewLoading} />
+          <CalcSummary preview={preview} loading={previewLoading} salePriceCents={eurosTextToCents(form.salePrice)} />
           <Button type="submit" variant="contained" fullWidth size="large" disabled={mutation.isPending || noPrinters} sx={{ mt: 2, minHeight: 48, fontSize: '1rem' }}>
             {mutation.isPending ? 'A guardar…' : isEdit ? 'Guardar alterações' : 'Criar produto'}
           </Button>

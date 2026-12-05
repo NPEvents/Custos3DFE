@@ -196,6 +196,12 @@ export function valuePerPrintHour(actualSalePrice: DecimalInput | null, totalMin
   return d(actualSalePrice).div(durationHours(totalMinutes));
 }
 
+/** Lucro por hora em cêntimos, usando o preço e custo apresentados do produto. */
+export function profitPerPrintHourCents(saleCents: number | null, costCents: number, totalMinutes: number): number | null {
+  if (saleCents === null || totalMinutes <= 0) return null;
+  return d(saleCents).minus(costCents).mul(60).div(totalMinutes).toDecimalPlaces(0, Decimal.ROUND_HALF_UP).toNumber();
+}
+
 export function calculateProduct(i: ProductCalcInput): ProductCalcResult {
   validateProductCalcInput(i);
   const material = materialCost(i.filamentGrams, i.filamentPricePerKg, i.efficiencyFactor);

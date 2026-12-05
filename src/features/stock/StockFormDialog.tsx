@@ -249,9 +249,11 @@ export function StockFormDialog({ open, item, onClose }: { open: boolean; item: 
                   </Button>
                 )}
                 {edit && (
-                  <Typography variant="caption">
-                    O filamento das {item!.quantity} unidades que estavam no stock volta às bobinas de onde saiu e o das novas é descontado das bobinas escolhidas.
-                  </Typography>
+                  <>
+                    <Typography variant="caption">
+                      O filamento das {item!.quantity} unidades que estavam no stock volta às bobinas de onde saiu e o das novas é descontado das bobinas escolhidas.
+                    </Typography>
+                  </>
                 )}
               </Stack>
             )}

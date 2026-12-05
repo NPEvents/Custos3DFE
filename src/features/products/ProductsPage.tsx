@@ -61,7 +61,7 @@ const columns: Array<{ key: string; label: string; sort?: SortKey; align?: 'righ
   { key: 'total', label: 'Custo total', sort: 'totalCost', align: 'right' },
   { key: 'suggested', label: 'Sugestão venda', sort: 'suggestedSale', align: 'right' },
   { key: 'sale', label: 'Venda', sort: 'actualSalePrice', align: 'right' },
-  { key: 'mh', label: 'Valor M/H', sort: 'valuePerPrintHour', align: 'right' },
+  { key: 'profitPerHour', label: 'Lucro/h', sort: 'profitPerPrintHour', align: 'right' },
   { key: 'status', label: 'Estado', sort: 'printStatus' },
   { key: 'date', label: 'Data', sort: 'createdAt', align: 'right' },
 ];
@@ -419,7 +419,7 @@ export function ProductsPage() {
                           {formatCents(p.actualSalePriceCents)}
                         </TableCell>
                         <TableCell align="right" className="tabular" sx={{ color: 'text.secondary', whiteSpace: 'nowrap' }}>
-                          {formatCents(p.valuePerPrintHourCents)}
+                          {formatCents(p.profitPerPrintHourCents)}
                         </TableCell>
                         <TableCell onClick={(e) => e.stopPropagation()}>
                           <PrintStatusMenu productId={p.id} status={p.printStatus} />

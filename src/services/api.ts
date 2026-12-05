@@ -10,6 +10,7 @@ import type {
   OrderBulkCreateInput,
   CatalogProductDto,
   OrderDto,
+  OrderSalePreviewDto,
   OrderInput,
   OrderListDto,
   OrderListQuery,
@@ -144,13 +145,15 @@ export const api = {
     create: (b: OrderInput) => request<OrderDto>('POST', '/api/orders', b),
     update: (id: string, b: OrderInput) => request<OrderDto>('PUT', `/api/orders/${id}`, b),
     remove: (id: string) => request<void>('DELETE', `/api/orders/${id}`),
-    setStatus: (id: string, status: OrderStatus) => request<OrderDto>('PATCH', `/api/orders/${id}/status`, { status }),
+    setStatus: (id: string, status: OrderStatus, stockQuantities?: Array<{ itemId: string; quantity: number }>) =>
+      request<OrderDto>('PATCH', `/api/orders/${id}/status`, { status, stockQuantities }),
+    salePreview: (id: string) => request<OrderSalePreviewDto>('GET', `/api/orders/${id}/sale-preview`),
     bulkCreate: (b: OrderBulkCreateInput) => request<BulkCreatedDto>('POST', '/api/orders/bulk-create', b),
     bulkStatus: (ids: string[], status: OrderStatus) => request<BulkResultDto>('POST', '/api/orders/bulk-status', { ids, status }),
     bulkUpdate: (ids: string[], changes: OrderBulkChanges) => request<BulkResultDto>('POST', '/api/orders/bulk-update', { ids, changes }),
     bulkDelete: (ids: string[]) => request<BulkResultDto>('POST', '/api/orders/bulk-delete', { ids }),
-    setItemPrinted: (id: string, itemId: string, printed: boolean) =>
-      request<OrderDto>('PATCH', `/api/orders/${id}/items/${itemId}/printed`, { printed }),
+    setItemPrinted: (id: string, itemId: string, printed: boolean, source?: 'new' | 'stock') =>
+      request<OrderDto>('PATCH', `/api/orders/${id}/items/${itemId}/printed`, { printed, source }),
   },
 
   sales: (q: SalesQuery) => request<SalesListDto>('GET', `/api/sales${qs(q)}`),

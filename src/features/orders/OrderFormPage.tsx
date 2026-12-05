@@ -130,7 +130,7 @@ const linesFromOrder = (o: OrderDto): Line[] =>
       : { price: '', total: centsToInputText(i.lineTotalCents) }),
     printed: i.printed,
     stock: i.stockItemId ? { itemId: i.stockItemId, colors: i.stockColors ?? [], ownQty: i.quantity } : undefined,
-    locked: o.kind === 'stock' && i.printed,
+    locked: (o.kind === 'stock' || o.inventoryFlow) && i.printed,
   }));
 
 /** Quantidade vazia = 1 (placeholder); preço vazio = preço do produto (placeholder). */
@@ -237,7 +237,7 @@ export function OrderFormPage({ kind = 'order' }: { kind?: OrderKind }) {
   /** O que esta encomenda já gastou (edição): volta a estar disponível para ela. */
   const ownUsage = useMemo(() => {
     const m = new Map<string, number>();
-    if (existing.data && existing.data.status !== 'sold') {
+    if (existing.data && !existing.data.inventoryFlow && existing.data.status !== 'sold') {
       for (const it of existing.data.items) for (const f of it.filaments ?? []) for (const s of f.spools) m.set(s.spoolId, round2((m.get(s.spoolId) ?? 0) + s.grams));
     }
     return m;
@@ -262,6 +262,9 @@ export function OrderFormPage({ kind = 'order' }: { kind?: OrderKind }) {
       const qty = Number.isInteger(q) && q >= 1 ? q : 1;
       return l.slots.map((slot) => {
         const need = neededGrams(slot.grams, qty);
+        if (l.locked) {
+          return { need, byId: new Map(slot.prev.map((spool) => [spool.spoolId, spool.grams])), missing: 0, incomplete: false, lastAvailable: 0 };
+        }
         const ids = slot.spoolIds.filter(Boolean);
         const lastAvailable = ids.length ? Math.max(0, avail(ids[ids.length - 1]!)) : 0;
         const r = allocateGrams(need, ids, avail);
@@ -411,7 +414,7 @@ export function OrderFormPage({ kind = 'order' }: { kind?: OrderKind }) {
         subtitle={
           isStock
             ? 'Produtos a imprimir para ter em stock. Escolha a bobina de cada filamento: o filamento é gasto já e o custo fica o real.'
-            : 'Escolha os produtos (novos ou do stock) e, para cada filamento, a bobina a usar. O preço vem do produto e pode ser ajustado; o custo passa a ser o real.'
+            : 'Escolha os produtos, cores e bobinas. O stock só é retirado na venda e as bobinas são descontadas quando confirmar a impressão.'
         }
         actions={
           <Button variant="outlined" startIcon={<ArrowBackRounded />} component={Link} to={isEdit ? `${basePath}/${id}` : basePath}>
@@ -422,7 +425,7 @@ export function OrderFormPage({ kind = 'order' }: { kind?: OrderKind }) {
 
       {sold && (
         <Alert severity="info" sx={{ mb: 2.5, borderRadius: 3 }}>
-          Esta encomenda já foi vendida e não pode ser alterada. Para a editar, mude primeiro o estado da encomenda.
+          Esta venda é definitiva e não pode ser alterada.
         </Alert>
       )}
 
@@ -513,9 +516,9 @@ export function OrderFormPage({ kind = 'order' }: { kind?: OrderKind }) {
 
           <SectionCard
             title="Produtos"
-            subtitle={isStock ? 'Pesquise e adicione os produtos a imprimir para stock.' : 'Adicione produtos a imprimir ou produtos que já tem em stock.'}
+            subtitle={isStock ? 'Pesquise e adicione os produtos a imprimir para stock.' : 'Adicione produtos e escolha as cores e bobinas.'}
           >
-            {!sold && !isStock && (
+            {!sold && !isStock && isEdit && !existing.data?.inventoryFlow && (
               <Tabs value={source} onChange={(_, v) => setSource(v)} sx={{ mb: 2, minHeight: 40, borderBottom: `1px solid ${tokens.border}`, '& .MuiTab-root': { minHeight: 40, textTransform: 'none', fontWeight: 500 } }}>
                 <Tab value="new" label="Produtos" icon={<ShoppingBagOutlined sx={{ fontSize: 18 }} />} iconPosition="start" />
                 <Tab value="stock" label="Stock" icon={<Inventory2Outlined sx={{ fontSize: 18 }} />} iconPosition="start" />
@@ -733,6 +736,7 @@ export function OrderFormPage({ kind = 'order' }: { kind?: OrderKind }) {
                             disabled={sold || l.locked}
                             showErrors={submitted}
                             allowShort
+                            deferred={!isEdit || !!existing.data?.inventoryFlow}
                             onChange={(slots) => update(l.key, { slots })}
                           />
                         ) : (
@@ -803,7 +807,7 @@ export function OrderFormPage({ kind = 'order' }: { kind?: OrderKind }) {
                   copyCount > 50
                     ? 'Máximo de 50 de cada vez.'
                     : copiesShortage
-                      ? `A bobina «${copiesShortage.name}» tem ${formatGrams(copiesShortage.available)}; para ${copyCount} encomendas são precisas ${formatGrams(copiesShortage.need)}. Pode criar na mesma: a bobina fica a 0 g.`
+                      ? `A bobina «${copiesShortage.name}» tem ${formatGrams(copiesShortage.available)}; para ${copyCount} encomendas são precisas ${formatGrams(copiesShortage.need)}. A disponibilidade será verificada ao imprimir.`
                     : copyCount > 1
                       ? `Cria ${copyCount} encomendas separadas, cada uma com o seu número. Total: ${formatCents(totals.total * copyCount)}.`
                       : 'Para criar várias encomendas iguais de uma vez.'

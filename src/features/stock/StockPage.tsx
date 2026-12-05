@@ -98,6 +98,9 @@ export function StockPage() {
                   <Typography variant="subtitle2" sx={{ mt: 0.5 }} className="tabular">
                     {units(data.totalUnits)} disponíveis · custo {formatCents(data.totalCostCents)}
                   </Typography>
+                  <Typography variant="caption" component="div">
+                    Lucro estimado por unidade: preço de venda (ou sugerido) menos custo do stock.
+                  </Typography>
                 </Box>
                 <TextField
                   size="small"
@@ -123,7 +126,7 @@ export function StockPage() {
                 </Typography>
               ) : (
                 <TableContainer>
-                  <Table size="small" aria-label="Produtos em stock" sx={{ minWidth: 640 }}>
+                  <Table size="small" aria-label="Produtos em stock" sx={{ minWidth: 740 }}>
                     <TableHead>
                       <TableRow>
                         <TableCell sx={{ width: 56 }} />
@@ -132,6 +135,7 @@ export function StockPage() {
                         <TableCell align="center">Quantidade</TableCell>
                         <TableCell align="right">Custo/un.</TableCell>
                         <TableCell align="right">Preço</TableCell>
+                        <TableCell align="right">Lucro estimado/un.</TableCell>
                         <TableCell sx={{ width: 56 }} />
                       </TableRow>
                     </TableHead>
@@ -167,6 +171,9 @@ export function StockPage() {
                           </TableCell>
                           <TableCell align="right" className="tabular">
                             {formatCents(s.priceCents)}
+                          </TableCell>
+                          <TableCell align="right" className="tabular" sx={{ whiteSpace: 'nowrap', fontWeight: 600, color: s.priceCents === null ? 'text.secondary' : s.priceCents - s.unitCostCents < 0 ? 'error.main' : 'success.main' }}>
+                            {formatCents(s.priceCents === null ? null : s.priceCents - s.unitCostCents)}
                           </TableCell>
                           <TableCell align="right">
                             <Tooltip title="Editar (quantidade e bobinas)">

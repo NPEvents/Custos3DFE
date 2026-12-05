@@ -1,4 +1,4 @@
-import { Box, Checkbox, CircularProgress, Divider, Stack, Tooltip, Typography } from '@mui/material';
+import { Box, Checkbox, CircularProgress, Divider, FormControlLabel, Radio, RadioGroup, Stack, Tooltip, Typography } from '@mui/material';
 import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
@@ -22,11 +22,12 @@ export function OrderItemsChecklist({ order, dense }: { order: OrderDto; dense?:
   const toast = useToast();
   const apply = useApplyOrder();
   const [pending, setPending] = useState<{ item: OrderItemDto; printed: boolean } | null>(null);
+  const [source, setSource] = useState<'new' | 'stock' | ''>('');
   const locked = order.status === 'sold';
   const isStock = order.kind === 'stock';
 
   const toggle = useMutation({
-    mutationFn: ({ item, printed }: { item: OrderItemDto; printed: boolean }) => api.orders.setItemPrinted(order.id, item.id, printed),
+    mutationFn: ({ item, printed }: { item: OrderItemDto; printed: boolean }) => api.orders.setItemPrinted(order.id, item.id, printed, source || undefined),
     onSuccess: async (updated, { printed }) => {
       setPending(null);
       await apply(updated, order.status);
@@ -74,7 +75,7 @@ export function OrderItemsChecklist({ order, dense }: { order: OrderDto; dense?:
                     <Checkbox
                       checked={item.printed}
                       disabled={locked || (isStock && item.printed)}
-                      onChange={() => setPending({ item, printed: !item.printed })}
+                      onChange={() => { setSource(''); setPending({ item, printed: !item.printed }); }}
                       slotProps={{ input: { 'aria-label': `${item.productName}: ${item.printed ? 'impresso' : 'por imprimir'}` } }}
                       sx={{ '&.Mui-checked': { color: tokens.success } }}
                     />
@@ -173,6 +174,7 @@ export function OrderItemsChecklist({ order, dense }: { order: OrderDto; dense?:
         title={pending?.printed ? 'Marcar como impresso?' : 'Marcar como por imprimir?'}
         confirmLabel={pending?.printed ? 'Sim, está impresso' : 'Sim, desmarcar'}
         busy={toggle.isPending}
+        disabled={!!pending?.printed && order.inventoryFlow && !source}
         onClose={() => setPending(null)}
         onConfirm={() => pending && toggle.mutate(pending)}
       >
@@ -189,10 +191,17 @@ export function OrderItemsChecklist({ order, dense }: { order: OrderDto; dense?:
                   <b>{isStock ? '«Em stock»' : '«Pronta para venda»'}</b>.
                 </>
               )}
+              {order.inventoryFlow && (
+                <RadioGroup value={source} onChange={(e) => setSource(e.target.value === 'new' ? 'new' : 'stock')} aria-label="Origem das peças">
+                  <FormControlLabel value="new" control={<Radio />} label="Acabei de imprimir: adicionar ao stock e descontar bobinas" />
+                  <FormControlLabel value="stock" control={<Radio />} label="Já estão no stock: não adicionar nem descontar bobinas" />
+                </RadioGroup>
+              )}
             </>
           ) : (
             <>
               <b>«{pending.item.productName}»</b> volta a ficar por imprimir.
+              {order.inventoryFlow && ' As peças já existentes continuam no stock e o filamento não é devolvido.'}
               {order.status === 'ready' && (isStock ? ' O stock volta a «Em impressão».' : ' A encomenda deixa de estar pronta para venda e volta a «Em impressão».')}
             </>
           ))}

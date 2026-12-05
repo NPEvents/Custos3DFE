@@ -3,6 +3,7 @@ import AddRounded from '@mui/icons-material/AddRounded';
 import CheckCircleOutlineRounded from '@mui/icons-material/CheckCircleOutlineRounded';
 import EuroRounded from '@mui/icons-material/EuroRounded';
 import HighlightOffRounded from '@mui/icons-material/HighlightOffRounded';
+import TrendingUpRounded from '@mui/icons-material/TrendingUpRounded';
 import LayersOutlined from '@mui/icons-material/LayersOutlined';
 import ScheduleRounded from '@mui/icons-material/ScheduleRounded';
 import ViewInArOutlined from '@mui/icons-material/ViewInArOutlined';
@@ -55,14 +56,22 @@ export function DashboardPage() {
                 icon: <ViewInArOutlined fontSize="small" />,
                 footer: <TopProduct top={data.topProduct} />,
               },
-              { label: 'Custo de produção', value: formatCents(data.totalCostCents), hint: 'Soma dos custos de produção', icon: <LayersOutlined fontSize="small" /> },
+              { label: 'Lucro', sales: data.profit, icon: <TrendingUpRounded fontSize="small" />, profit: true },
               {
-                label: 'Custo total',
+                label: 'Despesas registadas',
                 value: formatCents(data.overallCost.totalCents),
-                hint: `Custos ${formatCents(data.overallCost.costsCents)} · Máquinas ${formatCents(data.overallCost.printersCents)} · Filamentos ${formatCents(data.overallCost.filamentsCents)} · Produção ${formatCents(data.overallCost.productionCents)}`,
+                hint: '',
+                footer: <CostBreakdown costs={data.overallCost} energy={data.balance.energyCostCents} stockCost={data.stock.totalCostCents} />,
                 icon: <AccountBalanceWalletOutlined fontSize="small" />,
               },
               { label: 'Total de vendas', sales: data.sales, icon: <EuroRounded fontSize="small" /> },
+              {
+                label: 'Saldo estimado',
+                value: formatCents(data.balance.balanceCents),
+                hint: `Recebido ${formatCents(data.balance.receivedCents)} − gasto ${formatCents(data.balance.expensesCents)}`,
+                footer: <Typography variant="caption">Falta para break-even: {formatCents(data.balance.breakEvenCents)}. A eletricidade estimada é parcial, só para novas produções.</Typography>,
+                icon: <AccountBalanceWalletOutlined fontSize="small" />,
+              },
               {
                 label: 'Bem-sucedidas',
                 value: String(data.statusCounts.successful),
@@ -72,10 +81,16 @@ export function DashboardPage() {
               },
               { label: 'Falhadas', value: String(data.statusCounts.failed), hint: 'Impressões sem sucesso', icon: <HighlightOffRounded fontSize="small" />, color: tokens.error },
               { label: 'Pendentes', value: String(data.statusCounts.pending), hint: 'Ainda por concluir', icon: <ScheduleRounded fontSize="small" />, color: tokens.warning },
-            ].map((t, i) => (
-              // 1.ª linha: 4 indicadores de produção e valores; 2.ª linha: 3 estados de impressão
-              <Card key={t.label} sx={{ p: 2.5, minWidth: 0, gridColumn: { xs: i === 6 ? 'span 2' : 'auto', md: i < 4 ? 'span 3' : 'span 4' } }}>
-                {'sales' in t && t.sales ? <SalesTile label={t.label} icon={t.icon} sales={t.sales} /> : <StatTile {...(t as Parameters<typeof StatTile>[0])} />}
+              {
+                label: 'Stock',
+                value: String(data.stock.totalUnits),
+                hint: 'Unidades disponíveis',
+                icon: <LayersOutlined fontSize="small" />,
+                footer: <StockBreakdown stock={data.stock} />,
+              },
+            ].map((t) => (
+              <Card key={t.label} sx={{ p: 2.5, minWidth: 0, gridColumn: { xs: 'auto', md: 'span 3' } }}>
+                {'sales' in t && t.sales ? <SalesTile label={t.label} icon={t.icon} sales={t.sales} profit={'profit' in t && t.profit} stock={t.label === 'Total de vendas' ? data.stock : undefined} /> : <StatTile {...(t as Parameters<typeof StatTile>[0])} />}
               </Card>
             ))}
           </Box>
@@ -208,6 +223,44 @@ export function DashboardPage() {
   );
 }
 
+function StockBreakdown({ stock }: { stock: DashboardSummaryDto['stock'] }) {
+  return (
+    <Stack spacing={0.5} sx={{ mt: 0.5 }}>
+      <Stack direction="row" sx={{ justifyContent: 'space-between', gap: 1 }}>
+        <Typography variant="caption">Custo do stock</Typography>
+        <Typography variant="caption" className="tabular" sx={{ fontWeight: 600 }}>{formatCents(stock.totalCostCents)}</Typography>
+      </Stack>
+      <Stack direction="row" sx={{ justifyContent: 'space-between', gap: 1 }}>
+        <Typography variant="caption">Lucro possível{stock.unpricedUnits > 0 ? ' (parcial)' : ''}</Typography>
+        <Typography variant="caption" className="tabular" sx={{ fontWeight: 600, color: stock.estimatedProfitCents < 0 ? tokens.error : tokens.success }}>{formatCents(stock.estimatedProfitCents)}</Typography>
+      </Stack>
+      <Typography variant="caption">Estimativa com o preço de venda ou, na sua ausência, o preço sugerido.</Typography>
+      {stock.unpricedUnits > 0 && <Typography variant="caption" color="error">{stock.unpricedUnits} un. sem preço, excluídas da estimativa.</Typography>}
+    </Stack>
+  );
+}
+
+function CostBreakdown({ costs, energy, stockCost }: { costs: DashboardSummaryDto['overallCost']; energy: number; stockCost: number }) {
+  const rows = [
+    { label: 'Custos', value: costs.costsCents, color: '#7650a1' },
+    { label: 'Máquinas', value: costs.printersCents, color: '#286b9f' },
+    { label: 'Filamentos', value: costs.filamentsCents, color: tokens.success },
+    { label: 'Eletricidade estimada (parcial)', value: energy, color: tokens.warning },
+  ];
+  return (
+    <Stack spacing={0.5} sx={{ mt: 0.5 }}>
+      {rows.map((row) => (
+        <Stack key={row.label} direction="row" sx={{ justifyContent: 'space-between', gap: 1, alignItems: 'baseline' }}>
+          <Typography variant="caption" sx={{ color: row.color, fontWeight: 600 }}>{row.label}</Typography>
+          <Typography variant="caption" className="tabular" sx={{ color: row.color, fontWeight: 600, whiteSpace: 'nowrap' }}>{formatCents(row.value)}</Typography>
+        </Stack>
+      ))}
+      <Typography variant="caption">Stock atual (não somado às despesas): {formatCents(stockCost)}</Typography>
+      <Typography variant="caption">Custo de produção: {formatCents(costs.productionCents)} (stock atual + vendas; não somado às despesas).</Typography>
+    </Stack>
+  );
+}
+
 /** Produto mais vendido (unidades em encomendas vendidas), com link para o produto se ainda existir. */
 function TopProduct({ top }: { top: DashboardSummaryDto['topProduct'] }) {
   return (
@@ -241,8 +294,8 @@ function TopProduct({ top }: { top: DashboardSummaryDto['topProduct'] }) {
   );
 }
 
-/** Vendas: o que já foi vendido, o que está em encomendas por vender e a soma dos dois. */
-function SalesTile({ label, icon, sales }: { label: string; icon: ReactElement; sales: DashboardSummaryDto['sales'] }) {
+/** Vendas realizadas e estimativas em processamento apresentadas separadamente. */
+function SalesTile({ label, icon, sales, profit = false, stock }: { label: string; icon: ReactElement; sales: DashboardSummaryDto['sales']; profit?: boolean; stock?: DashboardSummaryDto['stock'] }) {
   const row = (name: string, cents: number, color?: string) => (
     <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'baseline', gap: 1 }}>
       <Typography variant="body2" sx={{ color: 'text.secondary' }}>
@@ -264,18 +317,21 @@ function SalesTile({ label, icon, sales }: { label: string; icon: ReactElement; 
         </Box>
       </Stack>
       <Stack spacing={0.5} sx={{ mt: 1 }}>
-        {row('Vendido', sales.soldCents, tokens.success)}
-        {row('Em processamento', sales.processingCents, tokens.warning)}
+        {row('Vendido', sales.soldCents, profit && sales.soldCents < 0 ? tokens.error : tokens.success)}
+        {row('Em processamento', sales.processingCents, profit && sales.processingCents < 0 ? tokens.error : tokens.warning)}
+        {stock && row(stock.unpricedUnits > 0 ? 'Em stock (parcial)' : 'Em stock (estimado)', stock.estimatedSaleCents)}
       </Stack>
       <Divider sx={{ my: 1 }} />
       <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'baseline', gap: 1 }}>
         <Typography variant="body2" sx={{ fontWeight: 600 }}>
-          Total
+          Total realizado
         </Typography>
-        <Typography className="tabular" sx={{ fontSize: '1.35rem', fontWeight: 600, letterSpacing: '-0.02em' }}>
+        <Typography className="tabular" sx={{ fontSize: '1.35rem', fontWeight: 600, letterSpacing: '-0.02em', color: profit && sales.totalCents < 0 ? tokens.error : undefined }}>
           {formatCents(sales.totalCents)}
         </Typography>
       </Stack>
+      {profit && <Typography variant="caption" sx={{ mt: 1 }}>Venda menos custo de produção · processamento é estimado</Typography>}
+      {stock && <Typography variant="caption" sx={{ mt: 1 }}>Processamento e stock estimados não incluídos no total.{stock.unpricedUnits > 0 ? ` ${stock.unpricedUnits} un. sem preço.` : ''}</Typography>}
     </Stack>
   );
 }

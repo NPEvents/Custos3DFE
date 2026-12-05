@@ -288,7 +288,7 @@ export const productListQuerySchema = z.object({
   from: z.iso.date().optional(),
   to: z.iso.date().optional(),
   sortBy: z
-    .enum(['name', 'createdAt', 'totalCost', 'actualSalePrice', 'valuePerPrintHour', 'printStatus', 'filamentGrams', 'duration', 'suggestedSale'])
+    .enum(['name', 'createdAt', 'totalCost', 'actualSalePrice', 'valuePerPrintHour', 'profitPerPrintHour', 'printStatus', 'filamentGrams', 'duration', 'suggestedSale'])
     .default('createdAt'),
   sortDir: z.enum(['asc', 'desc']).default('desc'),
   page: z.coerce.number().int().min(1).default(1),
@@ -392,10 +392,14 @@ export const orderInputSchema = z
   });
 export type OrderInput = z.input<typeof orderInputSchema>;
 
-export const orderItemPrintedSchema = z.object({ printed: z.boolean({ error: 'Indique true ou false.' }) });
+export const orderItemPrintedSchema = z.object({
+  printed: z.boolean({ error: 'Indique true ou false.' }),
+  source: z.enum(['new', 'stock']).optional(),
+});
 
 export const orderStatusInputSchema = z.object({
   status: z.enum(ORDER_STATUSES, { error: 'Estado inválido. Valores permitidos: pending, printing, ready, sold.' }),
+  stockQuantities: z.array(z.object({ itemId: z.uuid(), quantity: z.number().int().min(0) })).max(200).optional(),
 });
 
 export const orderListQuerySchema = z.object({
@@ -444,7 +448,8 @@ export type StockListQuery = z.input<typeof stockListQuerySchema>;
 
 /**
  * Ajustar a quantidade de um produto em stock: +N imprime mais (bobinas das mesmas cores, gastas
- * já); −N retira (ex.: partiu-se). As encomendas tiram e devolvem sozinhas.
+ * já); −N retira (ex.: partiu-se), mantendo o custo de produção salvo pedido em contrário.
+ * As encomendas tiram e devolvem sozinhas.
  */
 export const stockAdjustSchema = z
   .object({
@@ -472,7 +477,8 @@ export type StockCreateInput = z.input<typeof stockCreateSchema>;
 
 /**
  * Corrigir um produto em stock (quantidade e bobinas/cor). As bobinas acertam-se: devolve-se o
- * filamento das unidades que lá estavam e desconta-se o das novas.
+ * filamento das unidades que lá estavam e desconta-se o das novas. Uma redução mantém o custo de
+ * produção salvo pedido em contrário.
  */
 export const stockEditSchema = z.object({ quantity: stockQuantity, filaments: stockFilaments });
 export type StockEditInput = z.input<typeof stockEditSchema>;

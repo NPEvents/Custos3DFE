@@ -103,7 +103,7 @@ export function OrdersPage() {
       from: params.get('de') || undefined,
       to: params.get('ate') || undefined,
       sortBy: (params.get('ordem') as SortKey) || 'orderDate',
-      sortDir: (params.get('dir') as 'asc' | 'desc') || 'desc',
+      sortDir: (params.get('dir') as 'asc' | 'desc') || 'asc',
       page: Number(params.get('pagina') || 1),
       pageSize: Number(params.get('n') || 25),
     }),

@@ -1,5 +1,5 @@
 import { Box, Card, Divider, LinearProgress, Stack, Typography } from '@mui/material';
-import type { ProductPreviewDto } from '../../contract';
+import { profitPerPrintHourCents, type ProductPreviewDto } from '../../contract';
 import { formatCents, formatDuration, formatFactor, formatNumber, formatPerHour } from '../../lib/format';
 import { tokens } from '../../theme/theme';
 
@@ -22,10 +22,10 @@ const sourceLabel: Record<ProductPreviewDto['parameters']['source'], string> = {
   mixed: 'Parâmetros do registo + custo/hora atual da impressora trocada',
 };
 
-/** Resumo de cálculo — valores sempre calculados pelo backend (pré-visualização). */
-export function CalcSummary({ preview, loading }: { preview: ProductPreviewDto | null; loading: boolean }) {
+export function CalcSummary({ preview, loading, salePriceCents }: { preview: ProductPreviewDto | null; loading: boolean; salePriceCents: number | null }) {
   const v = (cents: number | undefined) => formatCents(cents ?? 0);
   const p = preview?.parameters;
+  const profitPerHour = preview ? profitPerPrintHourCents(salePriceCents, preview.totalCostCents, preview.durationMinutes) : null;
   return (
     <Card sx={{ position: 'relative', overflow: 'hidden' }} aria-live="polite" aria-busy={loading}>
       {loading && <LinearProgress sx={{ position: 'absolute', top: 0, left: 0, right: 0, height: 2, borderRadius: 0 }} />}
@@ -51,9 +51,9 @@ export function CalcSummary({ preview, loading }: { preview: ProductPreviewDto |
         <Row label="Sugestão de venda sem IVA" value={v(preview?.suggestedSaleWithoutVatCents)} />
         <Row label="Preço sugerido com IVA" value={v(preview?.suggestedSaleWithVatCents)} big />
         <Row
-          label="Valor M/H"
+          label="Lucro/h"
           muted
-          value={preview?.valuePerPrintHourCents === null || preview?.valuePerPrintHourCents === undefined ? 'Não disponível' : `${formatCents(preview.valuePerPrintHourCents)}/h`}
+          value={profitPerHour === null ? 'Não disponível' : `${formatCents(profitPerHour)}/h`}
         />
       </Box>
       {p && (

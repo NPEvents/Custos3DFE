@@ -139,6 +139,8 @@ export interface ProductDto extends ProductCalculationDto {
   id: string;
   name: string;
   isB2B: boolean;
+  /** (Preço de venda praticado − custo total) / horas de impressão; null sem preço ou duração. */
+  profitPerPrintHourCents: number | null;
   printer: { id: string; name: string };
   /** Filamentos usados (um por cor) e as gramas de cada um. */
   filaments: ProductFilament[];
@@ -196,10 +198,15 @@ export interface CalculationHistoryDto {
 export interface DashboardSummaryDto {
   productCount: number;
   totalCostCents: number;
-  /** Valor das encomendas: vendidas, ainda em processamento (por vender) e a soma dos dois. */
+  /** Valor vendido (incluído no total realizado) e valor estimado em processamento. */
   sales: { soldCents: number; processingCents: number; totalCents: number };
-  /** Custo total = custos + impressoras + filamentos + produção. */
+  /** Valor das encomendas menos custos de produção, com base nos custos guardados nas linhas. */
+  profit: { soldCents: number; processingCents: number; totalCents: number };
+  /** Stock disponível; os valores estimados excluem unidades cujo produto já não tem preço. */
+  stock: { totalUnits: number; totalCostCents: number; estimatedSaleCents: number; estimatedProfitCents: number; unpricedUnits: number };
+  /** Despesas = compras e eletricidade estimada; produção é apresentada separadamente. */
   overallCost: { costsCents: number; printersCents: number; filamentsCents: number; productionCents: number; totalCents: number };
+  balance: { expensesCents: number; energyCostCents: number; receivedCents: number; balanceCents: number; breakEvenCents: number };
   statusCounts: Record<PrintStatus, number>;
   /** Produto mais vendido (unidades em encomendas vendidas; empate: maior valor). null = ainda sem vendas. */
   topProduct: TopProductDto | null;
@@ -232,6 +239,7 @@ export interface OrderItemDto {
   quantity: number;
   unitPriceCents: number;
   unitCostCents: number;
+  lineCostCents: number;
   /** Preço atual do produto no catálogo (para mostrar desconto/acréscimo). null se o produto já não existir. */
   catalogPriceCents: number | null;
   lineTotalCents: number;
@@ -253,6 +261,7 @@ export interface OrderDto {
   id: string;
   number: number;
   kind: OrderKind;
+  inventoryFlow: boolean;
   customerName: string;
   /** null nos stocks. */
   contactSource: ContactSource | null;
@@ -270,6 +279,10 @@ export interface OrderDto {
   soldAt: string | null;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface OrderSalePreviewDto {
+  items: Array<{ itemId: string; productName: string; quantity: number; available: number; stockKey: string }>;
 }
 
 export interface OrderListDto {

@@ -46,6 +46,7 @@ interface Props {
   showErrors?: boolean;
   /** Pode gravar mesmo que as bobinas não cheguem (a bobina fica a 0 g); o aviso fica, mas não impede. */
   allowShort?: boolean;
+  deferred?: boolean;
   onChange: (slots: Slot[]) => void;
 }
 
@@ -56,7 +57,7 @@ const colorName = (s: FilamentDto | undefined) => s?.color || s?.name || '';
  * Bobinas de cada filamento de uma linha. As gramas distribuem-se sozinhas: cada bobina dá o que tem
  * e a última dá o resto. Se não chegar, aparece o aviso para juntar outra bobina da mesma cor.
  */
-export function LineFilaments({ name, quantity, slots, allocs, options, slotOptions, spoolsById, availableOf, disabled, showErrors, allowShort, onChange }: Props) {
+export function LineFilaments({ name, quantity, slots, allocs, options, slotOptions, spoolsById, availableOf, disabled, showErrors, allowShort, deferred, onChange }: Props) {
   const setSlot = (i: number, spoolIds: string[]) => onChange(slots.map((s, k) => (k === i ? { ...s, spoolIds } : s)));
 
   return (
@@ -172,7 +173,7 @@ export function LineFilaments({ name, quantity, slots, allocs, options, slotOpti
                     : `A bobina «${last!.name}» só tem ${formatGrams(a!.lastAvailable)} e este filamento precisa de ${formatGrams(a!.need)}.`}{' '}
                   Adicione outra bobina
                   {colorName(last) ? ` com a cor ${colorName(last)}` : ''} para cobrir os <b>{formatGrams(a!.missing)}</b> em falta
-                  {allowShort ? `, ou guarde na mesma (a bobina «${last!.name}» fica a 0 g).` : '.'}
+                  {allowShort ? (deferred ? ', ou guarde a encomenda e verifique a disponibilidade ao imprimir.' : `, ou guarde na mesma (a bobina «${last!.name}» fica a 0 g).`) : '.'}
                 </Alert>
               )}
               {short && !pending && !disabled && (
