@@ -46,7 +46,7 @@ import { EmptyState, ErrorState, LoadingState, PageHeader } from '../../componen
 import { usePrinters, useProducts } from '../../hooks/queries';
 import { formatCents, formatDate, formatDimensions, formatDuration, formatGrams, formatFilamentCount } from '../../lib/format';
 import { errorMessage } from '../../services/api';
-import { loadProductsForExport, productsCsv, productsSheetData } from './exportProducts';
+import { loadProductsForExport, productsCsv } from './exportProducts';
 import { ProductsBulkBar } from './ProductsBulkBar';
 import { useDeleteProduct } from './useDeleteProduct';
 
@@ -166,24 +166,6 @@ export function ProductsPage() {
 
   const askDelete = (p: ProductDto) => confirmDelete({ id: p.id, name: p.name });
 
-  const exportProducts = async () => {
-    setExporting(true);
-    try {
-      const [products, { default: writeExcelFile }] = await Promise.all([
-        loadProductsForExport(query.includeB2B === true),
-        import('write-excel-file/browser'),
-      ]);
-      await writeExcelFile(productsSheetData(products), {
-        sheet: 'Produtos',
-        columns: [{ width: 35 }, { width: 25 }, { width: 22 }, { width: 50 }, { width: 50 }],
-      }).toFile('produtos.xlsx');
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : errorMessage(e));
-    } finally {
-      setExporting(false);
-    }
-  };
-
   const exportCsv = async () => {
     setExporting(true);
     try {
@@ -214,11 +196,8 @@ export function ProductsPage() {
         subtitle="Regista impressões e acompanha os respetivos custos."
         actions={
           <>
-            <Button variant="outlined" startIcon={<FileDownloadOutlined />} onClick={exportProducts} disabled={exporting}>
-              {exporting ? 'A exportar…' : 'Exportar Excel'}
-            </Button>
             <Button variant="outlined" startIcon={<FileDownloadOutlined />} onClick={exportCsv} disabled={exporting}>
-              Exportar CSV
+              {exporting ? 'A exportar…' : 'Exportar CSV'}
             </Button>
             <Button variant="contained" startIcon={<AddRounded />} component={Link} to="/produtos/novo">
               Adicionar produto

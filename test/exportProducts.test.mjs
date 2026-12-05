@@ -1,12 +1,10 @@
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
 import { createServer } from 'vite';
-import readExcelFile from 'read-excel-file/node';
-import writeExcelFile from 'write-excel-file/node';
 
 const vite = await createServer({ configFile: false, optimizeDeps: { noDiscovery: true }, server: { middlewareMode: true }, appType: 'custom' });
 after(() => vite.close());
-const { loadProductsForExport, productsCsv, productsSheetData } = await vite.ssrLoadModule('/src/features/products/exportProducts.ts');
+const { loadProductsForExport, productsCsv } = await vite.ssrLoadModule('/src/features/products/exportProducts.ts');
 const { dimensionCmError, dimensionCmToMm, dimensionMmToInput, formatDimensions } = await vite.ssrLoadModule('/src/lib/format.ts');
 
 test('converte centímetros sem alterar a precisão das medidas guardadas em milímetros', () => {
@@ -56,32 +54,4 @@ test('interrompe a exportação se os produtos mudarem durante a paginação', a
     })),
     /alterada durante a exportação/,
   );
-});
-
-test('gera um ficheiro Excel com as colunas pedidas, preços e campos opcionais', async () => {
-  const rows = productsSheetData([
-    {
-      name: 'Peça',
-      dimensions: { lengthMm: 97, widthMm: 98, heightMm: null },
-      actualSalePriceCents: 1250,
-      modelUrl: 'https://example.com/modelo',
-      imageRef: 'https://drive.google.com/file/d/image/view',
-    },
-    { name: 'Outra', dimensions: null, actualSalePriceCents: 0, modelUrl: null, imageRef: null },
-    { name: 'Sem preço', dimensions: null, actualSalePriceCents: null, modelUrl: null, imageRef: null },
-  ]);
-
-  assert.deepEqual(rows, [
-    ['Nome', 'Tamanho (C × L × A)', 'Preço de venda (€)', 'URL do modelo', 'URL da imagem'],
-    ['Peça', '9,7 × 9,8 × — cm', { value: 12.5, format: '#,##0.00' }, 'https://example.com/modelo', 'https://drive.google.com/file/d/image/view'],
-    ['Outra', null, { value: 0, format: '#,##0.00' }, null, null],
-    ['Sem preço', null, null, null, null],
-  ]);
-  const file = await writeExcelFile(rows, { sheet: 'Produtos' }).toBuffer();
-  assert.deepEqual(await readExcelFile(file), [{ sheet: 'Produtos', data: [
-    ['Nome', 'Tamanho (C × L × A)', 'Preço de venda (€)', 'URL do modelo', 'URL da imagem'],
-    ['Peça', '9,7 × 9,8 × — cm', 12.5, 'https://example.com/modelo', 'https://drive.google.com/file/d/image/view'],
-    ['Outra', null, 0, null, null],
-    ['Sem preço', null, null, null, null],
-  ] }]);
 });

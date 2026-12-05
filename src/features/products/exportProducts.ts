@@ -1,4 +1,3 @@
-import type { SheetData } from 'write-excel-file/browser';
 import type { ProductDto, ProductListDto, ProductListQuery } from '../../contract';
 import { formatDimensions } from '../../lib/format';
 import { api } from '../../services/api';
@@ -48,17 +47,4 @@ export function productsCsv(products: ProductDto[]): string {
     ]),
   ];
   return `\uFEFF${rows.map((row) => row.map(escape).join(';')).join('\r\n')}\r\n`;
-}
-
-export function productsSheetData(products: ProductDto[]): SheetData {
-  return [
-    ['Nome', 'Tamanho (C × L × A)', 'Preço de venda (€)', 'URL do modelo', 'URL da imagem'],
-    ...products.map((p) => [
-      p.name,
-      p.dimensions ? formatDimensions(p.dimensions) : null,
-      p.actualSalePriceCents === null ? null : { value: p.actualSalePriceCents / 100, format: '#,##0.00' },
-      p.modelUrl,
-      p.imageRef,
-    ]),
-  ];
 }
