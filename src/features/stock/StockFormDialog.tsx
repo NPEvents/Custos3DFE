@@ -11,7 +11,7 @@ import { FormField } from '../../components/ui';
 import { keys, useFilaments, useInvalidateOrders } from '../../hooks/queries';
 import { formatCents } from '../../lib/format';
 import { api, errorMessage } from '../../services/api';
-import { LineFilaments, type Slot, type SlotAlloc } from '../orders/LineFilaments';
+import { hasSpoolProblems, LineFilaments, type Slot, type SlotAlloc } from '../orders/LineFilaments';
 import { StockColors } from './StockColors';
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -120,7 +120,7 @@ export function StockFormDialog({ open, item, onClose }: { open: boolean; item: 
     const n = qtyOf(e);
     return Number.isInteger(n) && n >= 1 ? '' : 'Quantidade inteira ≥ 1.';
   });
-  const spoolProblems = allocs.some((a) => a.some((s) => s.incomplete || s.missing > 0));
+  const spoolProblems = allocs.some((a) => hasSpoolProblems(a, !edit));
   const deleted = !!product && product.filaments === null;
   const untracked = (item?.untrackedQuantity ?? 0) > 0;
   const totalUnits = entries.reduce((s, e) => s + validQty(e), 0);
@@ -143,7 +143,9 @@ export function StockFormDialog({ open, item, onClose }: { open: boolean; item: 
     },
     onSuccess: async (items) => {
       const name = items[0]?.productName ?? product?.name ?? '';
-      toast.success(edit ? `«${name}» atualizado no stock.` : `${totalUnits === 1 ? '1 unidade' : `${totalUnits} unidades`} de «${name}» no stock.`);
+      const message = edit ? `«${name}» atualizado no stock.` : `${totalUnits === 1 ? '1 unidade' : `${totalUnits} unidades`} de «${name}» no stock.`;
+      if (items.some((entry) => entry.untrackedQuantity > 0)) toast.info(`${message} Consumo de filamento não integralmente registado; edição de bobinas bloqueada.`);
+      else toast.success(message);
       await invalidate();
       await qc.invalidateQueries({ queryKey: keys.filaments }); // o stock das bobinas mudou
       onClose();
@@ -201,7 +203,7 @@ export function StockFormDialog({ open, item, onClose }: { open: boolean; item: 
             </Stack>
 
             {untracked ? (
-              <Alert severity="warning">Este stock contém peças adicionadas sem consumo registado. Use + ou − para ajustar quantidades; a edição de bobinas só fica disponível quando essas peças saírem do stock.</Alert>
+              <Alert severity="warning">Este stock contém peças sem consumo integral registado. Use + ou − para ajustar quantidades; a edição de bobinas só fica disponível quando essas peças saírem do stock.</Alert>
             ) : deleted ? (
               <Alert severity="warning">O produto foi eliminado do catálogo: não dá para alterar as bobinas. Use o «−» para retirar unidades.</Alert>
             ) : (
@@ -238,6 +240,8 @@ export function StockFormDialog({ open, item, onClose }: { open: boolean; item: 
                       slots={e.slots}
                       allocs={allocs[i] ?? []}
                       options={active}
+                      includeEmptySpools
+                      allowShort={!edit}
                       spoolsById={spoolsById}
                       availableOf={availableOf}
                       disabled={mutation.isPending}

@@ -31,6 +31,9 @@ export interface SlotAlloc {
   lastAvailable: number;
 }
 
+export const hasSpoolProblems = (allocs: SlotAlloc[], allowShort = false) =>
+  allocs.some((a) => a.incomplete || (!allowShort && a.missing > 0));
+
 interface Props {
   name: string;
   quantity: number;
@@ -47,17 +50,22 @@ interface Props {
   /** Pode gravar mesmo que as bobinas não cheguem (a bobina fica a 0 g); o aviso fica, mas não impede. */
   allowShort?: boolean;
   deferred?: boolean;
+  includeEmptySpools?: boolean;
   onChange: (slots: Slot[]) => void;
 }
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 const colorName = (s: FilamentDto | undefined) => s?.color || s?.name || '';
 
+export function availableSpoolOptions(options: FilamentDto[], selectedId: string, taken: Set<string>, availableOf: (id: string) => number, includeEmptySpools = false) {
+  return options.filter((s) => !taken.has(s.id) && (s.id === selectedId || (s.isActive && (availableOf(s.id) > 0 || includeEmptySpools))));
+}
+
 /**
  * Bobinas de cada filamento de uma linha. As gramas distribuem-se sozinhas: cada bobina dá o que tem
  * e a última dá o resto. Se não chegar, aparece o aviso para juntar outra bobina da mesma cor.
  */
-export function LineFilaments({ name, quantity, slots, allocs, options, slotOptions, spoolsById, availableOf, disabled, showErrors, allowShort, deferred, onChange }: Props) {
+export function LineFilaments({ name, quantity, slots, allocs, options, slotOptions, spoolsById, availableOf, disabled, showErrors, allowShort, deferred, includeEmptySpools, onChange }: Props) {
   const setSlot = (i: number, spoolIds: string[]) => onChange(slots.map((s, k) => (k === i ? { ...s, spoolIds } : s)));
 
   return (
@@ -90,7 +98,7 @@ export function LineFilaments({ name, quantity, slots, allocs, options, slotOpti
                 const assigned = a?.byId.get(id);
                 const used = assigned !== undefined && id === lastId && a!.missing > 0 ? Math.max(0, Math.round((assigned - a!.missing) * 100) / 100) : assigned;
                 const taken = new Set(slot.spoolIds.filter((x, j) => x && j !== k));
-                const list = (slotOptions ? slotOptions(i) : options).filter((s) => !taken.has(s.id) && (s.id === id || availableOf(s.id) > 0));
+                const list = availableSpoolOptions(slotOptions ? slotOptions(i) : options, id, taken, availableOf, includeEmptySpools);
                 // A bobina escolhida pode já não estar nas opções (ex.: concluída entretanto)
                 const current = id && !list.some((s) => s.id === id) ? spoolsById.get(id) : undefined;
                 return (
@@ -173,7 +181,7 @@ export function LineFilaments({ name, quantity, slots, allocs, options, slotOpti
                     : `A bobina «${last!.name}» só tem ${formatGrams(a!.lastAvailable)} e este filamento precisa de ${formatGrams(a!.need)}.`}{' '}
                   Adicione outra bobina
                   {colorName(last) ? ` com a cor ${colorName(last)}` : ''} para cobrir os <b>{formatGrams(a!.missing)}</b> em falta
-                  {allowShort ? (deferred ? ', ou guarde a encomenda e verifique a disponibilidade ao imprimir.' : `, ou guarde na mesma (a bobina «${last!.name}» fica a 0 g).`) : '.'}
+                  {allowShort ? (deferred ? ', ou guarde a encomenda e verifique a disponibilidade ao imprimir.' : includeEmptySpools ? ', ou guarde na mesma: só será descontado o filamento disponível. A edição das bobinas ficará bloqueada para este stock até as unidades saírem.' : `, ou guarde na mesma (a bobina «${last!.name}» fica a 0 g).`) : '.'}
                 </Alert>
               )}
               {short && !pending && !disabled && (

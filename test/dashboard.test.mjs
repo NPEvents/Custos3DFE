@@ -14,6 +14,7 @@ const { initialStockQuantities, validStockQuantities } = await vite.ssrLoadModul
 const { StockAdjustDialog } = await vite.ssrLoadModule('/src/features/stock/StockAdjustDialog.tsx');
 const { StockPage } = await vite.ssrLoadModule('/src/features/stock/StockPage.tsx');
 const { DirectSaleDialog } = await vite.ssrLoadModule('/src/features/sales/DirectSaleDialog.tsx');
+const { availableSpoolOptions, hasSpoolProblems } = await vite.ssrLoadModule('/src/features/orders/LineFilaments.tsx');
 const { ToastProvider } = await vite.ssrLoadModule('/src/components/toast.tsx');
 
 test('dashboard distingue vendas realizadas, stock, despesas e eletricidade parcial', () => {
@@ -90,4 +91,23 @@ test('venda direta pede cliente e produtos do stock', () => {
     React.createElement(QueryClientProvider, { client },
       React.createElement(ToastProvider, null, React.createElement(DirectSaleDialog, { onClose: () => {} })))));
   for (const text of ['Nova venda', 'Cliente', 'Pesquisar produto em stock', 'Registar venda']) assert.ok(html.includes(text), text);
+});
+
+test('seletor de stock inclui bobinas ativas vazias, mas não concluídas', () => {
+  const activeEmpty = { id: 'empty', name: 'Bobina vazia ativa', colorHex: null, isActive: true, currentStockGrams: 0 };
+  const inactiveEmpty = { id: 'inactive', name: 'Bobina concluída', colorHex: null, isActive: false, currentStockGrams: 0 };
+  const activeFull = { id: 'full', name: 'Bobina com filamento', colorHex: null, isActive: true, currentStockGrams: 100 };
+  const options = [activeEmpty, inactiveEmpty, activeFull];
+  const available = (id) => options.find((s) => s.id === id)?.currentStockGrams ?? 0;
+  assert.deepEqual(availableSpoolOptions(options, '', new Set(), available, true).map((s) => s.id), ['empty', 'full']);
+  assert.deepEqual(availableSpoolOptions(options, '', new Set(), available).map((s) => s.id), ['full']);
+  assert.deepEqual(availableSpoolOptions(options, '', new Set(['empty']), available, true).map((s) => s.id), ['full']);
+  assert.deepEqual(availableSpoolOptions(options, 'inactive', new Set(), available, true).map((s) => s.id), ['empty', 'inactive', 'full']);
+});
+
+test('stock aceita bobinas escolhidas sem filamento, mas não uma seleção incompleta', () => {
+  const short = { need: 50, byId: new Map([['empty', 50]]), missing: 50, incomplete: false, lastAvailable: 0 };
+  assert.equal(hasSpoolProblems([short], true), false);
+  assert.equal(hasSpoolProblems([short]), true);
+  assert.equal(hasSpoolProblems([{ ...short, incomplete: true }], true), true);
 });

@@ -8,7 +8,7 @@ import { FormField } from '../../components/ui';
 import { keys, useFilaments, useInvalidateOrders } from '../../hooks/queries';
 import { formatCents } from '../../lib/format';
 import { api, errorMessage } from '../../services/api';
-import { LineFilaments, type Slot, type SlotAlloc } from '../orders/LineFilaments';
+import { hasSpoolProblems, LineFilaments, type Slot, type SlotAlloc } from '../orders/LineFilaments';
 import { StockColors } from './StockColors';
 
 /** A mesma regra do backend (colorKeyOf): cor da bobina; sem cor, o nome. */
@@ -48,12 +48,12 @@ export function StockAdjustDialog({ item, mode, onClose }: { item: StockItemDto 
     setExisting(false);
   }, [item?.id, mode]);
 
-  // Ao abrir: quantidade vazia (= 1) e, em cada filamento, a primeira bobina da cor com stock
+  // Ao abrir: quantidade vazia (= 1) e, em cada filamento, uma bobina da cor, preferindo as que têm stock.
   useEffect(() => {
     if (!item) return;
     setQty('');
     setSubmitted(false);
-    setSlots((item.filaments ?? []).map((f, i) => ({ grams: f.grams, spoolIds: [slotOptions(i).find((s) => availableOf(s.id) > 0)?.id ?? ''], prev: [] })));
+    setSlots((item.filaments ?? []).map((f, i) => ({ grams: f.grams, spoolIds: [slotOptions(i).find((s) => availableOf(s.id) > 0)?.id ?? slotOptions(i)[0]?.id ?? ''], prev: [] })));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [item?.id, mode, filaments.data]);
 
@@ -76,7 +76,7 @@ export function StockAdjustDialog({ item, mode, onClose }: { item: StockItemDto 
   }, [slots, n, availableOf]);
 
   const qtyError = !Number.isInteger(n) || n < 1 ? 'Quantidade inteira ≥ 1.' : !add && item && n > item.quantity ? `Só há ${item.quantity} em stock.` : '';
-  const spoolError = add && !existing && allocs.some((a) => a.incomplete || a.missing > 0);
+  const spoolError = add && !existing && hasSpoolProblems(allocs, true);
 
   const mutation = useMutation({
     mutationFn: () =>
@@ -93,13 +93,13 @@ export function StockAdjustDialog({ item, mode, onClose }: { item: StockItemDto 
           : null,
       }),
     onSuccess: async (updated) => {
-      toast.success(
-        add
-          ? `+${n} «${updated.productName}» no stock (agora ${updated.quantity}).`
-          : updated.quantity === 0
-            ? `«${updated.productName}» saiu do stock.`
-            : `−${n} «${updated.productName}» (agora ${updated.quantity}).`,
-      );
+      const message = add
+        ? `+${n} «${updated.productName}» no stock (agora ${updated.quantity}).`
+        : updated.quantity === 0
+          ? `«${updated.productName}» saiu do stock.`
+          : `−${n} «${updated.productName}» (agora ${updated.quantity}).`;
+      if (add && !existing && updated.untrackedQuantity > 0) toast.info(`${message} Consumo de filamento não integralmente registado; edição de bobinas bloqueada.`);
+      else toast.success(message);
       await invalidate();
       if (add && !existing) await qc.invalidateQueries({ queryKey: keys.filaments });
       onClose();
@@ -162,6 +162,8 @@ export function StockAdjustDialog({ item, mode, onClose }: { item: StockItemDto 
                 slots={slots}
                 allocs={allocs}
                 options={[]}
+                includeEmptySpools
+                allowShort
                 slotOptions={slotOptions}
                 spoolsById={spoolsById}
                 availableOf={availableOf}
