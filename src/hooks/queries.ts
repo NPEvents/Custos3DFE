@@ -103,6 +103,8 @@ export function useSetPrintStatus() {
 
 export const useOrders = (q: OrderListQuery) =>
   useQuery({ queryKey: keys.orderList(q), queryFn: () => api.orders.list(q), placeholderData: keepPreviousData });
+export const useOrdersByProduct = (q: OrderListQuery, enabled: boolean) =>
+  useQuery({ queryKey: ['orders', 'by-product', q], queryFn: ({ signal }) => api.orders.byProduct(q, signal), enabled });
 export const useOrder = (id: string | undefined) =>
   useQuery({ queryKey: keys.order(id ?? ''), queryFn: () => api.orders.get(id!), enabled: !!id });
 export const useStockItems = (q: StockAvailableQuery, enabled = true) =>
@@ -139,6 +141,7 @@ export function useApplyOrder() {
     qc.setQueriesData<OrderListDto>({ queryKey: ['orders', 'list'] }, (d) => d && { ...d, items: d.items.map((i) => (i.id === o.id ? o : i)) });
     await Promise.all([
       ...(o.status !== previousStatus ? [['orders', 'list'], ['orders', 'sales']].map((queryKey) => qc.invalidateQueries({ queryKey })) : []),
+      qc.invalidateQueries({ queryKey: ['orders', 'by-product'] }),
       qc.invalidateQueries({ queryKey: ['orders', 'stock-items'] }),
       ...[keys.filaments, keys.dashboard].map((queryKey) => qc.invalidateQueries({ queryKey, refetchType: 'none' })),
     ]);

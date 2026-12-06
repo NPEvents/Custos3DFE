@@ -146,9 +146,9 @@ const filamentError = (g: string): string | null => {
   return null;
 };
 
-export function ProductFormPage() {
+export function ProductFormPage({ duplicate = false }: { duplicate?: boolean }) {
   const { id } = useParams();
-  const isEdit = !!id;
+  const isEdit = !!id && !duplicate;
   const navigate = useNavigate();
   const toast = useToast();
   const invalidate = useInvalidateAll();
@@ -172,15 +172,21 @@ export function ProductFormPage() {
         setForm(fromProduct(product.data));
         initialized.current = true;
       }
+    } else if (duplicate) {
+      if (product.data) {
+        setForm({ ...fromProduct(product.data), name: `${product.data.name} (cópia)`, status: 'pending' });
+        initialized.current = true;
+      }
     } else if (printers.data) {
       const printer = printers.data.find((p) => p.isActive);
       setForm((f) => ({ ...f, printerId: printer?.id ?? '' }));
       initialized.current = true;
     }
-  }, [isEdit, product.data, printers.data]);
+  }, [isEdit, duplicate, product.data, printers.data]);
 
-  const original = product.data;
-  const printerOptions = useMemo(() => (printers.data ?? []).filter((p) => p.isActive || p.id === original?.printer.id), [printers.data, original]);
+  const sourceProduct = product.data;
+  const original = isEdit ? sourceProduct : undefined;
+  const printerOptions = useMemo(() => (printers.data ?? []).filter((p) => p.isActive || p.id === sourceProduct?.printer.id), [printers.data, sourceProduct]);
   const selectedPrinter = printers.data?.find((p) => p.id === form.printerId);
 
   // Pré-visualização calculada aqui, com as mesmas fórmulas e regras do backend (sem pedidos à API).
@@ -289,8 +295,8 @@ export function ProductFormPage() {
   });
 
   // ---- estados de carregamento ----
-  if ((isEdit && product.isLoading) || printers.isLoading) return <LoadingState />;
-  if (isEdit && product.error) return <ErrorState message={errorMessage(product.error)} onRetry={() => product.refetch()} />;
+  if (((isEdit || duplicate) && product.isLoading) || printers.isLoading) return <LoadingState />;
+  if ((isEdit || duplicate) && product.error) return <ErrorState message={errorMessage(product.error)} onRetry={() => product.refetch()} />;
   if (printers.error) return <ErrorState message={errorMessage(printers.error)} />;
 
   const noPrinters = !isEdit && !(printers.data ?? []).some((p) => p.isActive);
@@ -313,15 +319,17 @@ export function ProductFormPage() {
   return (
     <>
       <PageHeader
-        title={isEdit ? `Editar ${original?.name ?? ''}` : 'Novo produto'}
+        title={isEdit ? `Editar ${original?.name ?? ''}` : duplicate ? `Duplicar ${sourceProduct?.name ?? 'produto'}` : 'Novo produto'}
         subtitle={
           isEdit
             ? 'O produto é um modelo: alterá-lo não muda as encomendas já feitas nem o stock.'
+            : duplicate
+              ? 'Revise os dados copiados, ajuste o que for necessário e crie um novo produto.'
             : 'Indique os filamentos e o peso de cada um. O custo é estimado; as bobinas escolhem-se na encomenda.'
         }
         actions={
-          <Button variant="outlined" startIcon={<ArrowBackRounded />} component={Link} to={isEdit ? `/produtos/${id}` : '/produtos'}>
-            {isEdit ? 'Voltar ao detalhe' : 'Voltar'}
+          <Button variant="outlined" startIcon={<ArrowBackRounded />} component={Link} to={isEdit || duplicate ? `/produtos/${id}` : '/produtos'}>
+            {isEdit ? 'Voltar ao detalhe' : duplicate ? 'Voltar ao original' : 'Voltar'}
           </Button>
         }
       />

@@ -34,15 +34,16 @@ export async function loadProductsForExport(
 export function productsCsv(products: ProductDto[]): string {
   const escape = (value: string) => {
     const safe = /^[\s]*[=+\-@]/.test(value) ? `'${value}` : value;
-    return `"${safe.replaceAll('"', '""')}"`;
+    return /[;"\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
   };
+  const price = (cents: number | null) =>
+    cents === null ? '' : (cents / 100).toLocaleString('pt-PT', { useGrouping: false, maximumFractionDigits: 2 });
   const rows = [
-    ['Nome', 'Tamanho (C × L × A)', 'Preço de venda (€)', 'URL do modelo', 'URL da imagem'],
+    ['Nome', 'Tamanho (C × L × A)', 'Preço de venda (€)', 'URL da imagem'],
     ...products.map((p) => [
       p.name,
       p.dimensions ? formatDimensions(p.dimensions) : '',
-      p.actualSalePriceCents === null ? '' : (p.actualSalePriceCents / 100).toFixed(2).replace('.', ','),
-      p.modelUrl ?? '',
+      price(p.actualSalePriceCents),
       p.imageRef ?? '',
     ]),
   ];

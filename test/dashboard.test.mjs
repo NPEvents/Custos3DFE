@@ -14,6 +14,7 @@ const { initialStockQuantities, validStockQuantities } = await vite.ssrLoadModul
 const { StockAdjustDialog } = await vite.ssrLoadModule('/src/features/stock/StockAdjustDialog.tsx');
 const { StockPage } = await vite.ssrLoadModule('/src/features/stock/StockPage.tsx');
 const { DirectSaleDialog } = await vite.ssrLoadModule('/src/features/sales/DirectSaleDialog.tsx');
+const { OrdersByProduct } = await vite.ssrLoadModule('/src/features/orders/OrdersPage.tsx');
 const { availableSpoolOptions, hasSpoolProblems } = await vite.ssrLoadModule('/src/features/orders/LineFilaments.tsx');
 const { ToastProvider } = await vite.ssrLoadModule('/src/components/toast.tsx');
 
@@ -91,6 +92,25 @@ test('venda direta pede cliente e produtos do stock', () => {
     React.createElement(QueryClientProvider, { client },
       React.createElement(ToastProvider, null, React.createElement(DirectSaleDialog, { onClose: () => {} })))));
   for (const text of ['Nova venda', 'Cliente', 'Pesquisar produto em stock', 'Registar venda']) assert.ok(html.includes(text), text);
+});
+
+test('vista por produto apresenta quantidade e ligação de cada encomenda', () => {
+  const groups = [{
+    productId: 'product', productName: 'Pinha', productImageUrl: null, totalQuantity: 3,
+    lines: [
+      { orderId: 'first', orderNumber: 1, customerName: 'Ana', orderDate: '2026-12-01', status: 'pending', item: { id: 'a', quantity: 2, printed: false, filaments: null, stockColors: null } },
+      { orderId: 'second', orderNumber: 2, customerName: 'Bruno', orderDate: '2026-12-02', status: 'ready', item: { id: 'b', quantity: 1, printed: true, filaments: null, stockColors: null } },
+    ],
+  }];
+  const html = renderToStaticMarkup(React.createElement(MemoryRouter, null, React.createElement(OrdersByProduct, { groups })));
+  assert.match(html, /Pinha/);
+  assert.match(html, /3 unidades/);
+  assert.match(html, /2×/);
+  assert.match(html, /1×/);
+  assert.match(html, /href="\/encomendas\/first"/);
+  assert.match(html, /href="\/encomendas\/second"/);
+  assert.match(html, /Por imprimir/);
+  assert.match(html, /Impresso/);
 });
 
 test('seletor de stock inclui bobinas ativas vazias, mas não concluídas', () => {

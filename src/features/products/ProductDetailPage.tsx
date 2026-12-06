@@ -1,5 +1,6 @@
 import ArrowBackRounded from '@mui/icons-material/ArrowBackRounded';
 import AutorenewRounded from '@mui/icons-material/AutorenewRounded';
+import ContentCopyOutlined from '@mui/icons-material/ContentCopyOutlined';
 import DeleteOutlineRounded from '@mui/icons-material/DeleteOutlineRounded';
 import EditOutlined from '@mui/icons-material/EditOutlined';
 import OpenInNewRounded from '@mui/icons-material/OpenInNewRounded';
@@ -55,6 +56,9 @@ export function ProductDetailPage() {
             </Button>
             <Button variant="outlined" startIcon={<EditOutlined />} component={Link} to={`/produtos/${p.id}/editar`}>
               Editar
+            </Button>
+            <Button variant="outlined" startIcon={<ContentCopyOutlined />} component={Link} to={`/produtos/${p.id}/duplicar`}>
+              Duplicar
             </Button>
             <Button
               variant="outlined"

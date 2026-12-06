@@ -293,6 +293,21 @@ export interface OrderListDto {
   statusCounts: Record<OrderStatus, number>;
 }
 
+export interface OrderProductGroupDto {
+  productId: string | null;
+  productName: string;
+  productImageUrl: string | null;
+  totalQuantity: number;
+  lines: Array<{
+    orderId: string;
+    orderNumber: number;
+    customerName: string;
+    orderDate: string;
+    status: OrderStatus;
+    item: OrderItemDto;
+  }>;
+}
+
 export interface SalesSummaryDto {
   salesCount: number;
   itemsSold: number;

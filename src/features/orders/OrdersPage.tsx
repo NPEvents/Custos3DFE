@@ -28,6 +28,8 @@ import {
   TablePagination,
   TableRow,
   TableSortLabel,
+  Tab,
+  Tabs,
   TextField,
   Typography,
   useMediaQuery,
@@ -35,21 +37,63 @@ import {
 } from '@mui/material';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { ORDER_STATUS_LABELS, type OrderDto, type OrderListQuery, type OrderStatus } from '../../contract';
+import { ORDER_STATUS_LABELS, type OrderDto, type OrderListQuery, type OrderProductGroupDto, type OrderStatus } from '../../contract';
 import { SelectAllCheckbox, SelectCheckbox, useSelection } from '../../components/bulk';
 import { DateField } from '../../components/DateField';
+import { ProductImage } from '../../components/ProductImage';
 import { ContactSourceLabel, OrderStatusChip, orderStatusColors, PrintProgress } from '../../components/orderStatus';
 import { EmptyState, ErrorState, LoadingState, PageHeader } from '../../components/ui';
-import { useOrders } from '../../hooks/queries';
+import { useOrders, useOrdersByProduct } from '../../hooks/queries';
 import { formatCents, formatOrderNumber, formatYmd } from '../../lib/format';
 import { errorMessage } from '../../services/api';
 import { tokens } from '../../theme/theme';
 import { OrderItemsChecklist } from './OrderItemsChecklist';
 import { OrdersBulkBar } from './OrdersBulkBar';
+import { StockColors } from '../stock/StockColors';
 import { statusMenuItems, useOrderActions } from './useOrderActions';
 
 type SortKey = NonNullable<OrderListQuery['sortBy']>;
 const ACTIVE: OrderStatus[] = ['pending', 'printing', 'ready'];
+
+export function OrdersByProduct({ groups }: { groups: OrderProductGroupDto[] }) {
+  if (groups.length === 0) return <Typography color="text.secondary" sx={{ py: 6, textAlign: 'center' }}>Nenhum produto corresponde aos filtros.</Typography>;
+  return (
+    <Stack divider={<Divider />}>
+      {groups.map((group) => (
+        <Box key={group.productId ?? group.lines[0]!.item.id} sx={{ p: 2 }}>
+          <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', mb: 1 }}>
+            <ProductImage url={group.productImageUrl} alt={group.productName} size={40} />
+            <Box>
+              <Typography sx={{ fontWeight: 600 }}>{group.productName}</Typography>
+              <Typography variant="caption">{group.totalQuantity} {group.totalQuantity === 1 ? 'unidade' : 'unidades'}</Typography>
+            </Box>
+          </Stack>
+          <Stack divider={<Divider />} sx={{ pl: { xs: 0, sm: 7 } }}>
+            {group.lines.map(({ orderId, orderNumber, customerName, orderDate, status, item }) => (
+              <Box key={item.id} sx={{ py: 1 }}>
+                <Stack direction="row" sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
+                  <Typography variant="body2">
+                    <b>{item.quantity}×</b> da encomenda{' '}
+                    <Link to={`/encomendas/${orderId}`}>{formatOrderNumber(orderNumber)}</Link> · {customerName} · {formatYmd(orderDate)}
+                  </Typography>
+                  <OrderStatusChip status={status} />
+                  <Typography variant="caption">{item.printed ? 'Impresso' : 'Por imprimir'}</Typography>
+                </Stack>
+                {item.stockColors && item.stockColors.length > 0 && <StockColors colors={item.stockColors} />}
+                {item.filaments && item.filaments.length > 0 && (
+                  <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+                    <StockColors colors={item.filaments.flatMap((f) => f.spools.map((s) => ({ name: s.name, colorHex: s.colorHex })))} />
+                    <Typography variant="caption">{item.filaments.flatMap((f) => f.spools.map((s) => s.name)).join(' + ')}</Typography>
+                  </Stack>
+                )}
+              </Box>
+            ))}
+          </Stack>
+        </Box>
+      ))}
+    </Stack>
+  );
+}
 
 function RowActions({ o, ask }: { o: OrderDto; ask: ReturnType<typeof useOrderActions>['ask'] }) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
@@ -126,6 +170,9 @@ export function OrdersPage() {
   }, [searchText]);
 
   const { data, isLoading, isFetching, error, refetch } = useOrders(query);
+  const byProduct = params.get('vista') === 'produtos';
+  const groupedQuery = useMemo(() => ({ search: query.search, status: query.status, from: query.from, to: query.to }), [query.search, query.status, query.from, query.to]);
+  const grouped = useOrdersByProduct(groupedQuery, byProduct);
   const selection = useSelection((data?.items ?? []).map((o) => o.id));
   const counts = data?.statusCounts;
   const activeTotal = counts ? counts.pending + counts.printing + counts.ready : 0;
@@ -185,6 +232,11 @@ export function OrdersPage() {
         }
       />
 
+      <Tabs value={byProduct ? 'produtos' : 'encomendas'} onChange={(_, value: string) => setParam({ vista: value === 'produtos' ? value : undefined }, false)} aria-label="Vista de encomendas" sx={{ mb: 2 }}>
+        <Tab value="encomendas" label="Encomendas" />
+        <Tab value="produtos" label="Por produto" />
+      </Tabs>
+
       <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 1, mb: 2 }} role="group" aria-label="Filtrar por estado">
         <StatusTab value={undefined} label="Todas" count={activeTotal} />
         {ACTIVE.map((s) => (
@@ -216,10 +268,11 @@ export function OrdersPage() {
         </Box>
       </Card>
 
-      {isLoading && <LoadingState />}
+      {(isLoading || (byProduct && grouped.isLoading)) && <LoadingState />}
       {error && <ErrorState message={errorMessage(error)} onRetry={() => refetch()} />}
+      {byProduct && grouped.error && <ErrorState message={errorMessage(grouped.error)} onRetry={() => grouped.refetch()} />}
 
-      {data && data.total === 0 && !hasFilters && !query.status && (
+      {!byProduct && data && data.total === 0 && !hasFilters && !query.status && (
         <EmptyState
           icon={<ReceiptLongOutlined />}
           title="Sem encomendas em curso"
@@ -232,7 +285,9 @@ export function OrdersPage() {
         />
       )}
 
-      {data && (data.total > 0 || hasFilters || query.status) && (
+      {byProduct && grouped.data && <Card><OrdersByProduct groups={grouped.data} /></Card>}
+
+      {!byProduct && data && (data.total > 0 || hasFilters || query.status) && (
         <Card sx={{ position: 'relative' }}>
           {isFetching && <LinearProgress sx={{ position: 'absolute', top: 0, left: 0, right: 0, height: 2, borderRadius: 0 }} />}
           {data.items.length === 0 ? (
@@ -368,7 +423,7 @@ export function OrdersPage() {
           />
         </Card>
       )}
-      <OrdersBulkBar orders={data?.items ?? []} selection={selection} />
+      {!byProduct && <OrdersBulkBar orders={data?.items ?? []} selection={selection} />}
       {dialog}
     </>
   );

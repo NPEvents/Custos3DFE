@@ -13,6 +13,7 @@ import type {
   OrderSalePreviewDto,
   OrderInput,
   OrderListDto,
+  OrderProductGroupDto,
   OrderListQuery,
   OrderStatus,
   DirectSaleInput,
@@ -142,6 +143,7 @@ export const api = {
 
   orders: {
     list: (q: OrderListQuery) => request<OrderListDto>('GET', `/api/orders${qs(q)}`),
+    byProduct: (q: OrderListQuery, signal?: AbortSignal) => request<OrderProductGroupDto[]>('GET', `/api/orders/by-product${qs(q)}`, undefined, signal),
     get: (id: string) => request<OrderDto>('GET', `/api/orders/${id}`),
     create: (b: OrderInput) => request<OrderDto>('POST', '/api/orders', b),
     update: (id: string, b: OrderInput) => request<OrderDto>('PUT', `/api/orders/${id}`, b),

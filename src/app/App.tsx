@@ -40,6 +40,7 @@ const router = createBrowserRouter([
       { path: '/produtos', element: <ProductsPage /> },
       { path: '/produtos/novo', element: <ProductFormPage /> },
       { path: '/produtos/:id', element: <ProductDetailPage /> },
+      { path: '/produtos/:id/duplicar', element: <ProductFormPage duplicate /> },
       { path: '/produtos/:id/editar', element: <ProductFormPage /> },
       { path: '/encomendas', element: <OrdersPage /> },
       { path: '/encomendas/nova', element: <OrderFormPage /> },

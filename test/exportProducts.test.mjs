@@ -40,10 +40,18 @@ test('exporta todos os produtos de todas as páginas com o filtro B2B escolhido'
   });
 });
 
-test('CSV protege fórmulas, escapa campos e conserva os preços', () => {
-  const csv = productsCsv([{ name: '=2+2', dimensions: null, actualSalePriceCents: 1250, modelUrl: 'https://example.com/a;"b"', imageRef: null }]);
-  assert.match(csv, /^\uFEFF"Nome";/);
-  assert.ok(csv.includes(`"'=2+2";"";"12,50";"https://example.com/a;""b""";""`));
+test('CSV segue o formato do catálogo e exporta o link da imagem', () => {
+  const csv = productsCsv([
+    { name: 'Produto', dimensions: null, actualSalePriceCents: 500, modelUrl: 'https://example.com/modelo', imageRef: 'https://example.com/imagem' },
+    { name: '=2+2', dimensions: null, actualSalePriceCents: 1250, modelUrl: null, imageRef: 'https://example.com/a;"b"' },
+  ]);
+  assert.equal(
+    csv,
+    '\uFEFFNome;Tamanho (C × L × A);Preço de venda (€);URL da imagem\r\n' +
+      'Produto;;5;https://example.com/imagem\r\n' +
+      `'=2+2;;12,5;"https://example.com/a;""b"""` +
+      '\r\n',
+  );
 });
 
 test('interrompe a exportação se os produtos mudarem durante a paginação', async () => {

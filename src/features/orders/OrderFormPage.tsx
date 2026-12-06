@@ -203,6 +203,7 @@ export function OrderFormPage({ kind = 'order' }: { kind?: OrderKind }) {
 
   const addProduct = (p: CatalogProductDto) => {
     setLines((ls) => {
+      if (!isStock) return [...ls, lineFromCatalog(p)];
       // Produto já na encomenda (linha nova e com o mesmo preço): soma 1 à quantidade
       const same = ls.find((l) => l.productId === p.id && !l.printed && l.price.trim() === '' && !hasTotal(l) && l.excluded.length === 0);
       if (same) return ls.map((l) => (l === same ? { ...l, quantity: String(qtyOf(l) + 1) } : l));
@@ -516,7 +517,7 @@ export function OrderFormPage({ kind = 'order' }: { kind?: OrderKind }) {
 
           <SectionCard
             title="Produtos"
-            subtitle={isStock ? 'Pesquise e adicione os produtos a imprimir para stock.' : 'Adicione produtos e escolha as cores e bobinas.'}
+            subtitle={isStock ? 'Pesquise e adicione os produtos a imprimir para stock.' : 'Adicione produtos e escolha as cores e bobinas. Pode repetir um produto para definir outras cores e quantidades.'}
           >
             {!sold && !isStock && isEdit && !existing.data?.inventoryFlow && (
               <Tabs value={source} onChange={(_, v) => setSource(v)} sx={{ mb: 2, minHeight: 40, borderBottom: `1px solid ${tokens.border}`, '& .MuiTab-root': { minHeight: 40, textTransform: 'none', fontWeight: 500 } }}>
