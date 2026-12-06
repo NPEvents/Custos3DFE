@@ -40,6 +40,19 @@ export function OrderStatusChip({ status, kind = 'order' }: { status: OrderStatu
   );
 }
 
+/** Estado de um produto dentro da encomenda (não o da encomenda): impresso ou por imprimir. */
+export function ItemPrintedChip({ printed }: { printed: boolean }) {
+  return printed ? (
+    <Pill {...orderStatusColors.ready} icon={<CheckCircleOutlineRounded sx={{ fontSize: 16 }} />}>
+      Impresso
+    </Pill>
+  ) : (
+    <Pill {...orderStatusColors.pending} icon={<HourglassEmptyRounded sx={{ fontSize: 16 }} />}>
+      Por imprimir
+    </Pill>
+  );
+}
+
 export const contactSourceIcon: Record<ContactSource, ReactElement> = {
   instagram: <Instagram sx={{ fontSize: 17 }} />,
   kiosk: <StorefrontOutlined sx={{ fontSize: 17 }} />,

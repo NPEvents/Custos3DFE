@@ -12,6 +12,8 @@ import {
   Button,
   ButtonBase,
   Card,
+  Checkbox,
+  CircularProgress,
   Collapse,
   Divider,
   IconButton,
@@ -31,31 +33,56 @@ import {
   Tab,
   Tabs,
   TextField,
+  Tooltip,
   Typography,
   useMediaQuery,
   useTheme,
 } from '@mui/material';
+import { useQueryClient } from '@tanstack/react-query';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ORDER_STATUS_LABELS, type OrderDto, type OrderListQuery, type OrderProductGroupDto, type OrderStatus } from '../../contract';
 import { SelectAllCheckbox, SelectCheckbox, useSelection } from '../../components/bulk';
 import { DateField } from '../../components/DateField';
 import { ProductImage } from '../../components/ProductImage';
-import { ContactSourceLabel, OrderStatusChip, orderStatusColors, PrintProgress } from '../../components/orderStatus';
+import { ContactSourceLabel, ItemPrintedChip, OrderStatusChip, orderStatusColors, PrintProgress } from '../../components/orderStatus';
+import { useToast } from '../../components/toast';
 import { EmptyState, ErrorState, LoadingState, PageHeader } from '../../components/ui';
-import { useOrders, useOrdersByProduct } from '../../hooks/queries';
+import { keys, useOrders, useOrdersByProduct } from '../../hooks/queries';
 import { formatCents, formatOrderNumber, formatYmd } from '../../lib/format';
-import { errorMessage } from '../../services/api';
+import { api, errorMessage } from '../../services/api';
 import { tokens } from '../../theme/theme';
 import { OrderItemsChecklist } from './OrderItemsChecklist';
 import { OrdersBulkBar } from './OrdersBulkBar';
 import { StockColors } from '../stock/StockColors';
 import { statusMenuItems, useOrderActions } from './useOrderActions';
+import { usePrintedToggle } from './usePrintedToggle';
 
 type SortKey = NonNullable<OrderListQuery['sortBy']>;
 const ACTIVE: OrderStatus[] = ['pending', 'printing', 'ready'];
 
+/**
+ * Vista «Por produto»: cada linha mostra o estado do produto nessa encomenda (impresso / por
+ * imprimir), não o da encomenda, e pode marcar-se como impresso (com a mesma confirmação do detalhe).
+ */
 export function OrdersByProduct({ groups }: { groups: OrderProductGroupDto[] }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const { ask, dialog, busyItemId } = usePrintedToggle();
+  const [loading, setLoading] = useState<string | null>(null);
+  /** A confirmação precisa da encomenda inteira (último por imprimir? fluxo de stock?). */
+  const toggle = async (orderId: string, itemId: string, printed: boolean) => {
+    setLoading(itemId);
+    try {
+      const order = await qc.fetchQuery({ queryKey: keys.order(orderId), queryFn: () => api.orders.get(orderId), staleTime: 0 });
+      const item = order.items.find((i) => i.id === itemId);
+      if (item) ask(order, item, printed);
+    } catch (e) {
+      toast.error(errorMessage(e));
+    } finally {
+      setLoading(null);
+    }
+  };
   if (groups.length === 0) return <Typography color="text.secondary" sx={{ py: 6, textAlign: 'center' }}>Nenhum produto corresponde aos filtros.</Typography>;
   return (
     <Stack divider={<Divider />}>
@@ -69,15 +96,36 @@ export function OrdersByProduct({ groups }: { groups: OrderProductGroupDto[] }) 
             </Box>
           </Stack>
           <Stack divider={<Divider />} sx={{ pl: { xs: 0, sm: 7 } }}>
-            {group.lines.map(({ orderId, orderNumber, customerName, orderDate, status, item }) => (
-              <Box key={item.id} sx={{ py: 1 }}>
+            {group.lines.map(({ orderId, orderNumber, customerName, orderDate, status, item }) => {
+              const busy = loading === item.id || busyItemId === item.id;
+              const sold = status === 'sold';
+              return (
+              <Stack key={item.id} direction="row" spacing={1} sx={{ py: 1, alignItems: 'flex-start' }}>
+                <Tooltip title={sold ? 'Encomenda vendida' : item.printed ? 'Marcar como por imprimir' : 'Marcar como impresso'}>
+                  <span>
+                    {busy ? (
+                      <Box sx={{ width: 38, height: 38, display: 'grid', placeItems: 'center' }}>
+                        <CircularProgress size={18} />
+                      </Box>
+                    ) : (
+                      <Checkbox
+                        size="small"
+                        checked={item.printed}
+                        disabled={sold}
+                        onChange={() => toggle(orderId, item.id, !item.printed)}
+                        slotProps={{ input: { 'aria-label': `${item.productName} da encomenda ${formatOrderNumber(orderNumber)}: ${item.printed ? 'impresso' : 'por imprimir'}` } }}
+                        sx={{ '&.Mui-checked': { color: tokens.success } }}
+                      />
+                    )}
+                  </span>
+                </Tooltip>
+                <Box sx={{ minWidth: 0, pt: 0.5 }}>
                 <Stack direction="row" sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
                   <Typography variant="body2">
                     <b>{item.quantity}×</b> da encomenda{' '}
                     <Link to={`/encomendas/${orderId}`}>{formatOrderNumber(orderNumber)}</Link> · {customerName} · {formatYmd(orderDate)}
                   </Typography>
-                  <OrderStatusChip status={status} />
-                  <Typography variant="caption">{item.printed ? 'Impresso' : 'Por imprimir'}</Typography>
+                  <ItemPrintedChip printed={item.printed} />
                 </Stack>
                 {item.stockColors && item.stockColors.length > 0 && <StockColors colors={item.stockColors} />}
                 {item.filaments && item.filaments.length > 0 && (
@@ -86,11 +134,14 @@ export function OrdersByProduct({ groups }: { groups: OrderProductGroupDto[] }) 
                     <Typography variant="caption">{item.filaments.flatMap((f) => f.spools.map((s) => s.name)).join(' + ')}</Typography>
                   </Stack>
                 )}
-              </Box>
-            ))}
+                </Box>
+              </Stack>
+              );
+            })}
           </Stack>
         </Box>
       ))}
+      {dialog}
     </Stack>
   );
 }
