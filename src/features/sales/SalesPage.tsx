@@ -43,6 +43,7 @@ import { formatCents, formatDate, formatOrderNumber, todayYmd } from '../../lib/
 import { errorMessage } from '../../services/api';
 import { tokens } from '../../theme/theme';
 import { statusMenuItems, useOrderActions } from '../orders/useOrderActions';
+import { usePaymentAction } from '../orders/usePaymentAction';
 import { DirectSaleDialog } from './DirectSaleDialog';
 
 type SortKey = NonNullable<SalesQuery['sortBy']>;
@@ -76,7 +77,7 @@ const PRESETS: Array<{ key: string; label: string; range: () => [string, string]
   },
 ];
 
-function RowActions({ o, ask }: { o: OrderDto; ask: ReturnType<typeof useOrderActions>['ask'] }) {
+function RowActions({ o, ask, askPayment }: { o: OrderDto; ask: ReturnType<typeof useOrderActions>['ask']; askPayment: (order: OrderDto) => void }) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const navigate = useNavigate();
   return (
@@ -93,6 +94,9 @@ function RowActions({ o, ask }: { o: OrderDto; ask: ReturnType<typeof useOrderAc
         >
           <VisibilityOutlined fontSize="small" /> Consultar
         </MenuItem>
+        <MenuItem onClick={() => { setAnchor(null); askPayment(o); }}>
+          <EuroRounded fontSize="small" /> {o.paid ? 'Marcar como por pagar' : 'Marcar como paga'}
+        </MenuItem>
         <Divider />
         {statusMenuItems(o, (s) => {
           setAnchor(null);
@@ -108,6 +112,7 @@ export function SalesPage() {
   const navigate = useNavigate();
   const isMobile = useMediaQuery(useTheme().breakpoints.down('md'));
   const { ask, dialog } = useOrderActions();
+  const { askPayment, paymentDialog } = usePaymentAction();
   const [creating, setCreating] = useState(false);
 
   const query: SalesQuery = useMemo(
@@ -286,6 +291,7 @@ export function SalesPage() {
                         <Typography variant="caption" component="div">
                           Vendida a {o.soldAt ? formatDate(o.soldAt) : '—'} · {o.itemCount === 1 ? '1 produto' : `${o.itemCount} produtos`}
                         </Typography>
+                        {!o.paid && <Typography variant="caption" color="warning.main">Falta pagamento</Typography>}
                       </Box>
                       <Box sx={{ textAlign: 'right' }}>
                         <Typography className="tabular" sx={{ fontWeight: 600 }}>
@@ -324,6 +330,7 @@ export function SalesPage() {
                               {o.customerName}
                             </Typography>
                             <ContactSourceLabel source={o.contactSource} variant="caption" />
+                            {!o.paid && <Typography variant="caption" component="div" color="warning.main">Falta pagamento</Typography>}
                           </TableCell>
                           <TableCell className="tabular" sx={{ color: 'text.secondary', whiteSpace: 'nowrap' }}>
                             {o.soldAt ? formatDate(o.soldAt) : '—'}
@@ -343,7 +350,7 @@ export function SalesPage() {
                             {formatCents(o.profitCents)}
                           </TableCell>
                           <TableCell align="right" onClick={(e) => e.stopPropagation()}>
-                            <RowActions o={o} ask={ask} />
+                            <RowActions o={o} ask={ask} askPayment={askPayment} />
                           </TableCell>
                         </TableRow>
                       ))}
@@ -368,6 +375,7 @@ export function SalesPage() {
         </>
       )}
       {dialog}
+      {paymentDialog}
       {creating && <DirectSaleDialog onClose={() => setCreating(false)} />}
     </>
   );

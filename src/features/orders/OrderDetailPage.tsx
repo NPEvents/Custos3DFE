@@ -11,12 +11,14 @@ import { formatCents, formatDateTime, formatOrderNumber, formatYmd } from '../..
 import { errorMessage } from '../../services/api';
 import { OrderItemsChecklist } from './OrderItemsChecklist';
 import { ChangeStatusButton, useOrderActions } from './useOrderActions';
+import { usePaymentAction } from './usePaymentAction';
 
 export function OrderDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { data: o, isLoading, error, refetch } = useOrder(id);
   const { ask, dialog } = useOrderActions(() => navigate(o?.kind === 'stock' ? '/stock' : '/encomendas', { replace: true }));
+  const { askPayment, paymentDialog } = usePaymentAction();
 
   if (isLoading) return <LoadingState />;
   if (error || !o) return <ErrorState message={error ? errorMessage(error) : 'Encomenda não encontrada.'} onRetry={() => refetch()} />;
@@ -36,7 +38,7 @@ export function OrderDetailPage() {
             <span>
               {isStock ? 'Stock' : 'Encomenda'} {formatOrderNumber(o.number)}
             </span>
-            <OrderStatusChip status={o.status} kind={o.kind} />
+            <OrderStatusChip status={o.status} kind={o.kind} paid={o.paid} />
           </Stack>
         }
         subtitle={isStock ? `Criado a ${formatYmd(o.orderDate)}` : `${o.customerName} · ${formatYmd(o.orderDate)}`}
@@ -51,6 +53,7 @@ export function OrderDetailPage() {
               </Button>
             )}
             <ChangeStatusButton order={o} ask={ask} />
+            {sold && !isStock && <Button variant={o.paid ? 'outlined' : 'contained'} startIcon={<EuroRounded />} onClick={() => askPayment(o)}>{o.paid ? 'Marcar como por pagar' : 'Marcar como paga'}</Button>}
             {!sold && (
               <Button
                 variant="outlined"
@@ -154,6 +157,7 @@ export function OrderDetailPage() {
         )}
       </Box>
       {dialog}
+      {paymentDialog}
     </>
   );
 }

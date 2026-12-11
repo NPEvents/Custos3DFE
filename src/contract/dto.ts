@@ -197,6 +197,7 @@ export interface CalculationHistoryDto {
 
 export interface DashboardSummaryDto {
   productCount: number;
+  unpaidOrders: number;
   totalCostCents: number;
   /** Valor vendido (incluído no total realizado) e valor estimado em processamento. */
   sales: { soldCents: number; processingCents: number; totalCents: number };
@@ -267,6 +268,7 @@ export interface OrderDto {
   contactSource: ContactSource | null;
   orderDate: string;
   status: OrderStatus;
+  paid: boolean;
   notes: string | null;
   items: OrderItemDto[];
   itemCount: number;
@@ -287,6 +289,7 @@ export interface OrderSalePreviewDto {
 
 export interface OrderListDto {
   items: OrderDto[];
+  unpaidCount: number;
   total: number;
   page: number;
   pageSize: number;

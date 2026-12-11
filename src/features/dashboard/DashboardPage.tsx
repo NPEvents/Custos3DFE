@@ -65,6 +65,7 @@ export function DashboardPage() {
                 icon: <AccountBalanceWalletOutlined fontSize="small" />,
               },
               { label: 'Total de vendas', sales: data.sales, icon: <EuroRounded fontSize="small" /> },
+              { label: 'Encomendas por pagar', value: String(data.unpaidOrders), hint: 'Vendas com pagamento em falta', icon: <EuroRounded fontSize="small" />, color: tokens.warning, footer: <Button size="small" component={Link} to="/encomendas">Ver encomendas</Button> },
               {
                 label: 'Saldo estimado',
                 value: formatCents(data.balance.balanceCents),

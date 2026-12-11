@@ -1,5 +1,5 @@
 import DeleteOutlineRounded from '@mui/icons-material/DeleteOutlineRounded';
-import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, MenuItem, Stack, TextField, Typography } from '@mui/material';
+import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, IconButton, MenuItem, Radio, RadioGroup, Stack, TextField, Typography } from '@mui/material';
 import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 import { CONTACT_SOURCE_LABELS, CONTACT_SOURCES, directSaleInputSchema, type ContactSource, type StockItemDto } from '../../contract';
@@ -21,6 +21,7 @@ export function DirectSaleDialog({ onClose }: { onClose: () => void }) {
   const [date, setDate] = useState(todayYmd());
   const [lines, setLines] = useState<Line[]>([]);
   const [error, setError] = useState('');
+  const [payment, setPayment] = useState<'' | 'paid' | 'unpaid'>('');
   const sale = useMutation({
     mutationFn: api.createSale,
     onSuccess: async () => {
@@ -33,10 +34,15 @@ export function DirectSaleDialog({ onClose }: { onClose: () => void }) {
   const update = (id: string, change: Partial<Line>) =>
     setLines((current) => current.map((line) => line.stock.id === id ? { ...line, ...change } : line));
   const submit = () => {
+    if (!payment) {
+      setError('Indique se a venda já foi paga.');
+      return;
+    }
     const result = directSaleInputSchema.safeParse({
       customerName,
       contactSource,
       orderDate: date,
+      paid: payment === 'paid',
       items: lines.map((line) => ({
         stockItemId: line.stock.id,
         quantity: Number(line.quantity),
@@ -65,6 +71,11 @@ export function DirectSaleDialog({ onClose }: { onClose: () => void }) {
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
           <Typography variant="body2">A venda é definitiva e retira as unidades escolhidas do stock.</Typography>
+          <Typography variant="body2">A venda já foi paga?</Typography>
+          <RadioGroup aria-label="Pagamento da venda" value={payment} onChange={(e) => setPayment(e.target.value === 'paid' ? 'paid' : 'unpaid')}>
+            <FormControlLabel value="paid" control={<Radio />} label="Já foi paga" />
+            <FormControlLabel value="unpaid" control={<Radio />} label="Ainda falta pagamento" />
+          </RadioGroup>
           {error && <Alert severity="error">{error}</Alert>}
           <TextField label="Cliente" value={customerName} onChange={(e) => setCustomerName(e.target.value)} fullWidth />
           <TextField select label="Fonte de contacto" value={contactSource} onChange={(e) => {
