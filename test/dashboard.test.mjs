@@ -119,7 +119,9 @@ test('vista por produto apresenta quantidade e ligação de cada encomenda', () 
       { orderId: 'second', orderNumber: 2, customerName: 'Bruno', orderDate: '2026-12-02', status: 'ready', item: { id: 'b', quantity: 1, printed: true, filaments: null, stockColors: null } },
     ],
   }];
-  const html = renderToStaticMarkup(React.createElement(MemoryRouter, null, React.createElement(OrdersByProduct, { groups })));
+  // A linha pode ser marcada como impressa: precisa do cliente de queries e das notificações
+  const html = renderToStaticMarkup(React.createElement(QueryClientProvider, { client: new QueryClient() },
+    React.createElement(MemoryRouter, null, React.createElement(ToastProvider, null, React.createElement(OrdersByProduct, { groups })))));
   assert.match(html, /Pinha/);
   assert.match(html, /3 unidades/);
   assert.match(html, /2×/);

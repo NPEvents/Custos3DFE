@@ -410,7 +410,7 @@ export type DirectSaleInput = z.input<typeof directSaleInputSchema>;
  * Editar uma venda: as linhas com `id` são as da venda (pode mudar a quantidade e o preço; o que sai
  * volta ao stock); as linhas com `stockItemId` são produtos novos, tirados do stock.
  */
-export const saleUpdateInputSchema = directSaleInputSchema.extend({
+export const saleUpdateInputSchema = directSaleInputSchema.omit({ paid: true }).extend({
   items: z.array(z.object({
     id: z.uuid('Linha inválida.').optional(),
     stockItemId: z.uuid('Selecione um produto em stock.').optional(),
