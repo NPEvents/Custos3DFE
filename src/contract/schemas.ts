@@ -405,6 +405,21 @@ export const directSaleInputSchema = z.object({
 });
 export type DirectSaleInput = z.input<typeof directSaleInputSchema>;
 
+/**
+ * Editar uma venda: as linhas com `id` são as da venda (pode mudar a quantidade e o preço; o que sai
+ * volta ao stock); as linhas com `stockItemId` são produtos novos, tirados do stock.
+ */
+export const saleUpdateInputSchema = directSaleInputSchema.extend({
+  items: z.array(z.object({
+    id: z.uuid('Linha inválida.').optional(),
+    stockItemId: z.uuid('Selecione um produto em stock.').optional(),
+    quantity: z.number().int().min(1).max(10_000),
+    unitPriceCents: money('O preço'),
+  }).refine((item) => !!item.id !== !!item.stockItemId, 'Cada linha é da venda (id) ou nova do stock (stockItemId).'))
+    .min(1, 'Adicione pelo menos um produto.').max(200, 'Demasiados produtos.'),
+});
+export type SaleUpdateInput = z.input<typeof saleUpdateInputSchema>;
+
 export const orderItemPrintedSchema = z.object({
   printed: z.boolean({ error: 'Indique true ou false.' }),
   source: z.enum(['new', 'stock']).optional(),

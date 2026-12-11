@@ -1,3 +1,4 @@
+import EditOutlined from '@mui/icons-material/EditOutlined';
 import EuroRounded from '@mui/icons-material/EuroRounded';
 import InventoryOutlined from '@mui/icons-material/Inventory2Outlined';
 import LayersOutlined from '@mui/icons-material/LayersOutlined';
@@ -76,7 +77,7 @@ const PRESETS: Array<{ key: string; label: string; range: () => [string, string]
   },
 ];
 
-function RowActions({ o, ask }: { o: OrderDto; ask: ReturnType<typeof useOrderActions>['ask'] }) {
+function RowActions({ o, ask, onEdit }: { o: OrderDto; ask: ReturnType<typeof useOrderActions>['ask']; onEdit: (o: OrderDto) => void }) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const navigate = useNavigate();
   return (
@@ -92,6 +93,14 @@ function RowActions({ o, ask }: { o: OrderDto; ask: ReturnType<typeof useOrderAc
           }}
         >
           <VisibilityOutlined fontSize="small" /> Consultar
+        </MenuItem>
+        <MenuItem
+          onClick={() => {
+            setAnchor(null);
+            onEdit(o);
+          }}
+        >
+          <EditOutlined fontSize="small" /> Editar venda
         </MenuItem>
         <Divider />
         {statusMenuItems(o, (s) => {
@@ -109,6 +118,7 @@ export function SalesPage() {
   const isMobile = useMediaQuery(useTheme().breakpoints.down('md'));
   const { ask, dialog } = useOrderActions();
   const [creating, setCreating] = useState(false);
+  const [editing, setEditing] = useState<OrderDto | null>(null);
 
   const query: SalesQuery = useMemo(
     () => ({
@@ -343,7 +353,7 @@ export function SalesPage() {
                             {formatCents(o.profitCents)}
                           </TableCell>
                           <TableCell align="right" onClick={(e) => e.stopPropagation()}>
-                            <RowActions o={o} ask={ask} />
+                            <RowActions o={o} ask={ask} onEdit={setEditing} />
                           </TableCell>
                         </TableRow>
                       ))}
@@ -369,6 +379,7 @@ export function SalesPage() {
       )}
       {dialog}
       {creating && <DirectSaleDialog onClose={() => setCreating(false)} />}
+      {editing && <DirectSaleDialog key={editing.id} sale={editing} onClose={() => setEditing(null)} />}
     </>
   );
 }

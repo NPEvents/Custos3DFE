@@ -2,7 +2,17 @@ import DeleteOutlineRounded from '@mui/icons-material/DeleteOutlineRounded';
 import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, MenuItem, Stack, TextField, Typography } from '@mui/material';
 import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
-import { CONTACT_SOURCE_LABELS, CONTACT_SOURCES, directSaleInputSchema, type ContactSource, type StockItemDto } from '../../contract';
+import {
+  CONTACT_SOURCE_LABELS,
+  CONTACT_SOURCES,
+  directSaleInputSchema,
+  saleUpdateInputSchema,
+  stockColorsOf,
+  type ContactSource,
+  type OrderDto,
+  type StockColor,
+  type StockItemDto,
+} from '../../contract';
 import { DateField } from '../../components/DateField';
 import { useToast } from '../../components/toast';
 import { useInvalidateOrders } from '../../hooks/queries';
@@ -11,91 +21,151 @@ import { api, errorMessage } from '../../services/api';
 import { StockColors } from '../stock/StockColors';
 import { StockSearch } from '../stock/StockSearch';
 
-type Line = { stock: StockItemDto; quantity: string; price: string };
+/** Linha da venda: já vendida (`itemId`) ou nova, tirada de um produto em stock (`stock`). */
+type Line = {
+  key: string;
+  name: string;
+  colors: StockColor[];
+  quantity: string;
+  price: string;
+  itemId?: string;
+  /** Unidades já vendidas nesta linha (edição). */
+  soldQuantity?: number;
+  stock?: StockItemDto;
+};
 
-export function DirectSaleDialog({ onClose }: { onClose: () => void }) {
+const saleLines = (sale: OrderDto): Line[] =>
+  sale.items.map((item) => ({
+    key: item.id,
+    itemId: item.id,
+    name: item.productName,
+    colors: item.stockColors ?? stockColorsOf(item.filaments),
+    quantity: String(item.quantity),
+    price: centsToInputText(item.unitPriceCents),
+    soldQuantity: item.quantity,
+  }));
+
+/** Nova venda a partir do stock ou, com `sale`, edição de uma venda (trocar produtos, quantidades e preços). */
+export function DirectSaleDialog({ onClose, sale }: { onClose: () => void; sale?: OrderDto }) {
   const toast = useToast();
   const invalidate = useInvalidateOrders();
-  const [customerName, setCustomerName] = useState('');
-  const [contactSource, setContactSource] = useState<ContactSource>('in_person');
-  const [date, setDate] = useState(todayYmd());
-  const [lines, setLines] = useState<Line[]>([]);
+  const editing = !!sale;
+  const [customerName, setCustomerName] = useState(sale?.customerName ?? '');
+  const [contactSource, setContactSource] = useState<ContactSource>(sale?.contactSource ?? 'in_person');
+  const [date, setDate] = useState(sale?.orderDate ?? todayYmd());
+  const [lines, setLines] = useState<Line[]>(() => (sale ? saleLines(sale) : []));
   const [error, setError] = useState('');
-  const sale = useMutation({
-    mutationFn: api.createSale,
+  const save = useMutation({
+    mutationFn: (send: () => Promise<OrderDto>) => send(),
     onSuccess: async () => {
       await invalidate();
-      toast.success('Venda registada e stock atualizado.');
+      toast.success(editing ? 'Venda atualizada e stock acertado.' : 'Venda registada e stock atualizado.');
       onClose();
     },
     onError: (e) => setError(errorMessage(e)),
   });
-  const update = (id: string, change: Partial<Line>) =>
-    setLines((current) => current.map((line) => line.stock.id === id ? { ...line, ...change } : line));
+  const update = (key: string, change: Partial<Line>) => setLines((current) => current.map((line) => (line.key === key ? { ...line, ...change } : line)));
   const submit = () => {
-    const result = directSaleInputSchema.safeParse({
-      customerName,
-      contactSource,
-      orderDate: date,
-      items: lines.map((line) => ({
-        stockItemId: line.stock.id,
-        quantity: Number(line.quantity),
-        unitPriceCents: eurosTextToCents(line.price),
-      })),
-    });
-    if (!result.success) {
-      setError(result.error.issues[0]?.message ?? 'Verifique os dados da venda.');
-      return;
-    }
-    if (lines.some((line) => Number(line.quantity) > line.stock.quantity)) {
+    const items = lines.map((line) => ({
+      ...(line.itemId ? { id: line.itemId } : { stockItemId: line.stock!.id }),
+      quantity: Number(line.quantity),
+      unitPriceCents: eurosTextToCents(line.price),
+    }));
+    const base = { customerName, contactSource, orderDate: date, notes: sale?.notes ?? undefined, items };
+    if (lines.some((line) => line.stock && Number(line.quantity) > line.stock.quantity)) {
       setError('A quantidade não pode exceder o stock disponível.');
       return;
     }
-    setError('');
-    sale.mutate(result.data);
+    const fail = (issues: Array<{ message: string }>) => setError(issues[0]?.message ?? 'Verifique os dados da venda.');
+    if (sale) {
+      const result = saleUpdateInputSchema.safeParse(base);
+      if (!result.success) return fail(result.error.issues);
+      setError('');
+      save.mutate(() => api.updateSale(sale.id, result.data));
+    } else {
+      const result = directSaleInputSchema.safeParse(base);
+      if (!result.success) return fail(result.error.issues);
+      setError('');
+      save.mutate(() => api.createSale(result.data));
+    }
   };
   const prices = lines.map((line) => eurosTextToCents(line.price));
-  const total = lines.length && lines.every((line, i) => Number.isInteger(Number(line.quantity)) && Number(line.quantity) > 0 && prices[i] !== null && Number.isFinite(prices[i]) && prices[i]! >= 0)
-    ? lines.reduce((sum, line, i) => sum + Number(line.quantity) * prices[i]!, 0)
-    : null;
+  const total =
+    lines.length && lines.every((line, i) => Number.isInteger(Number(line.quantity)) && Number(line.quantity) > 0 && prices[i] !== null && Number.isFinite(prices[i]) && prices[i]! >= 0)
+      ? lines.reduce((sum, line, i) => sum + Number(line.quantity) * prices[i]!, 0)
+      : null;
+  const title = editing ? `Editar venda #${String(sale.number).padStart(4, '0')}` : 'Nova venda';
 
   return (
-    <Dialog open onClose={sale.isPending ? undefined : onClose} maxWidth="sm" fullWidth aria-labelledby="direct-sale-title">
-      <DialogTitle id="direct-sale-title">Nova venda</DialogTitle>
+    <Dialog open onClose={save.isPending ? undefined : onClose} maxWidth="sm" fullWidth aria-labelledby="direct-sale-title">
+      <DialogTitle id="direct-sale-title">{title}</DialogTitle>
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
-          <Typography variant="body2">A venda é definitiva e retira as unidades escolhidas do stock.</Typography>
+          <Typography variant="body2">
+            {editing
+              ? 'Os produtos que saem da venda (ou unidades a menos) voltam ao stock; os novos (ou unidades a mais) saem do stock.'
+              : 'A venda é definitiva e retira as unidades escolhidas do stock.'}
+          </Typography>
           {error && <Alert severity="error">{error}</Alert>}
           <TextField label="Cliente" value={customerName} onChange={(e) => setCustomerName(e.target.value)} fullWidth />
-          <TextField select label="Fonte de contacto" value={contactSource} onChange={(e) => {
-            const value = CONTACT_SOURCES.find((source) => source === e.target.value);
-            if (value) setContactSource(value);
-          }}>
-            {CONTACT_SOURCES.map((source) => <MenuItem key={source} value={source}>{CONTACT_SOURCE_LABELS[source]}</MenuItem>)}
+          <TextField
+            select
+            label="Fonte de contacto"
+            value={contactSource}
+            onChange={(e) => {
+              const value = CONTACT_SOURCES.find((source) => source === e.target.value);
+              if (value) setContactSource(value);
+            }}
+          >
+            {CONTACT_SOURCES.map((source) => (
+              <MenuItem key={source} value={source}>
+                {CONTACT_SOURCE_LABELS[source]}
+              </MenuItem>
+            ))}
           </TextField>
           <Box>
             <Typography variant="caption">Data da encomenda</Typography>
             <DateField aria-label="Data da encomenda" value={date} onChange={setDate} />
           </Box>
           <StockSearch
-            reserved={(id) => lines.find((line) => line.stock.id === id)?.stock.quantity ?? 0}
-            onSelect={(stock) => setLines((current) => [...current, { stock, quantity: '1', price: centsToInputText(stock.priceCents) }])}
+            reserved={(id) => lines.find((line) => line.stock?.id === id)?.stock?.quantity ?? 0}
+            onSelect={(stock) =>
+              setLines((current) => [
+                ...current,
+                { key: `stock-${stock.id}`, name: stock.productName, colors: stock.colors, stock, quantity: '1', price: centsToInputText(stock.priceCents) },
+              ])
+            }
           />
           {lines.map((line) => (
-            <Box key={line.stock.id} sx={{ border: 1, borderColor: 'divider', borderRadius: 2, p: 1.5 }}>
+            <Box key={line.key} sx={{ border: 1, borderColor: 'divider', borderRadius: 2, p: 1.5 }}>
               <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
                 <Box>
-                  <Typography sx={{ fontWeight: 600 }}>{line.stock.productName}</Typography>
-                  <StockColors colors={line.stock.colors} />
-                  <Typography variant="caption">{line.stock.quantity} disponíveis · custo {formatCents(line.stock.unitCostCents)}/un.</Typography>
+                  <Typography sx={{ fontWeight: 600 }}>{line.name}</Typography>
+                  <StockColors colors={line.colors} />
+                  <Typography variant="caption" sx={{ display: 'block' }}>
+                    {line.stock
+                      ? `${line.stock.quantity} disponíveis · custo ${formatCents(line.stock.unitCostCents)}/un.`
+                      : `Vendido: ${line.soldQuantity} un. · unidades a mais saem do stock`}
+                  </Typography>
                 </Box>
-                <IconButton aria-label={`Remover ${line.stock.productName}`} onClick={() => setLines((current) => current.filter((entry) => entry.stock.id !== line.stock.id))}>
+                <IconButton aria-label={`Remover ${line.name}`} onClick={() => setLines((current) => current.filter((entry) => entry.key !== line.key))}>
                   <DeleteOutlineRounded />
                 </IconButton>
               </Stack>
               <Stack direction="row" spacing={1} sx={{ mt: 1 }}>
-                <TextField label="Quantidade" type="number" value={line.quantity} onChange={(e) => update(line.stock.id, { quantity: e.target.value })} slotProps={{ htmlInput: { min: 1, max: line.stock.quantity, step: 1 } }} />
-                <TextField label="Preço por unidade (€)" value={line.price} onChange={(e) => update(line.stock.id, { price: e.target.value })} slotProps={{ htmlInput: { inputMode: 'decimal' } }} />
+                <TextField
+                  label="Quantidade"
+                  type="number"
+                  value={line.quantity}
+                  onChange={(e) => update(line.key, { quantity: e.target.value })}
+                  slotProps={{ htmlInput: { min: 1, max: line.stock?.quantity, step: 1 } }}
+                />
+                <TextField
+                  label="Preço por unidade (€)"
+                  value={line.price}
+                  onChange={(e) => update(line.key, { price: e.target.value })}
+                  slotProps={{ htmlInput: { inputMode: 'decimal' } }}
+                />
               </Stack>
             </Box>
           ))}
@@ -103,8 +173,12 @@ export function DirectSaleDialog({ onClose }: { onClose: () => void }) {
         </Stack>
       </DialogContent>
       <DialogActions sx={{ px: 3, pb: 2.5 }}>
-        <Button onClick={onClose} disabled={sale.isPending}>Cancelar</Button>
-        <Button variant="contained" onClick={submit} disabled={sale.isPending}>{sale.isPending ? 'A guardar…' : 'Registar venda'}</Button>
+        <Button onClick={onClose} disabled={save.isPending}>
+          Cancelar
+        </Button>
+        <Button variant="contained" onClick={submit} disabled={save.isPending}>
+          {save.isPending ? 'A guardar…' : editing ? 'Guardar alterações' : 'Registar venda'}
+        </Button>
       </DialogActions>
     </Dialog>
   );

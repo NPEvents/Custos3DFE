@@ -3,12 +3,14 @@ import DeleteOutlineRounded from '@mui/icons-material/DeleteOutlineRounded';
 import EditOutlined from '@mui/icons-material/EditOutlined';
 import EuroRounded from '@mui/icons-material/EuroRounded';
 import { Box, Button, Stack, Typography } from '@mui/material';
+import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ContactSourceLabel, OrderStatusChip, PrintProgress } from '../../components/orderStatus';
 import { ErrorState, KeyValueRow, LoadingState, PageHeader, SectionCard } from '../../components/ui';
 import { useOrder } from '../../hooks/queries';
 import { formatCents, formatDateTime, formatOrderNumber, formatYmd } from '../../lib/format';
 import { errorMessage } from '../../services/api';
+import { DirectSaleDialog } from '../sales/DirectSaleDialog';
 import { OrderItemsChecklist } from './OrderItemsChecklist';
 import { ChangeStatusButton, useOrderActions } from './useOrderActions';
 
@@ -17,6 +19,7 @@ export function OrderDetailPage() {
   const navigate = useNavigate();
   const { data: o, isLoading, error, refetch } = useOrder(id);
   const { ask, dialog } = useOrderActions(() => navigate(o?.kind === 'stock' ? '/stock' : '/encomendas', { replace: true }));
+  const [editingSale, setEditingSale] = useState(false);
 
   if (isLoading) return <LoadingState />;
   if (error || !o) return <ErrorState message={error ? errorMessage(error) : 'Encomenda não encontrada.'} onRetry={() => refetch()} />;
@@ -45,7 +48,11 @@ export function OrderDetailPage() {
             <Button variant="outlined" startIcon={<ArrowBackRounded />} onClick={() => (window.history.length > 1 ? navigate(-1) : navigate(sold ? '/vendas' : base))}>
               Voltar
             </Button>
-            {!sold && (
+            {sold ? (
+              <Button variant="outlined" startIcon={<EditOutlined />} onClick={() => setEditingSale(true)}>
+                Editar venda
+              </Button>
+            ) : (
               <Button variant="outlined" startIcon={<EditOutlined />} component={Link} to={`${base}/${o.id}/editar`}>
                 Editar
               </Button>
@@ -154,6 +161,7 @@ export function OrderDetailPage() {
         )}
       </Box>
       {dialog}
+      {editingSale && <DirectSaleDialog sale={o} onClose={() => setEditingSale(false)} />}
     </>
   );
 }
