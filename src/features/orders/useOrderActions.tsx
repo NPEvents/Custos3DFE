@@ -1,5 +1,5 @@
 import KeyboardArrowDownRounded from '@mui/icons-material/KeyboardArrowDownRounded';
-import { Alert, Button, Menu, MenuItem, Stack, TextField } from '@mui/material';
+import { Alert, Button, FormControlLabel, Menu, MenuItem, Radio, RadioGroup, Stack, TextField } from '@mui/material';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useState, type ReactNode } from 'react';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
@@ -64,6 +64,7 @@ export function useOrderActions(onDeleted?: () => void) {
   const invalidate = useInvalidateOrders();
   const apply = useApplyOrder();
   const [quantities, setQuantities] = useState<Record<string, number>>({});
+  const [payment, setPayment] = useState<'' | 'paid' | 'unpaid'>('');
   const saleId = target?.action === 'sold' && target.order.inventoryFlow ? target.order.id : null;
   const preview = useQuery({ queryKey: ['sale-preview', saleId], queryFn: () => api.orders.salePreview(saleId!), enabled: !!saleId, staleTime: 0 });
   useEffect(() => {
@@ -75,7 +76,7 @@ export function useOrderActions(onDeleted?: () => void) {
   const mutation = useMutation({
     mutationFn: async ({ action, order }: { action: Action; order: OrderDto }) => {
       if (action === 'delete') return api.orders.remove(order.id);
-      return api.orders.setStatus(order.id, action, saleId ? preview.data?.items.map((item) => ({ itemId: item.itemId, quantity: quantities[item.itemId]! })) : undefined);
+      return api.orders.setStatus(order.id, action, saleId ? preview.data?.items.map((item) => ({ itemId: item.itemId, quantity: quantities[item.itemId]! })) : undefined, action === 'sold' ? payment === 'paid' : undefined);
     },
     onSuccess: async (updated, { action, order }) => {
       toast.success(action === 'delete' ? (order.kind === 'stock' ? 'Stock eliminado.' : 'Encomenda eliminada.') : `${nameOf(order)} passou a ${label(action, order.kind)}.`);
@@ -99,7 +100,7 @@ export function useOrderActions(onDeleted?: () => void) {
       confirmLabel={action === 'delete' ? 'Eliminar' : action ? `Sim, passar a ${label(action, o?.kind)}` : ''}
       danger={action === 'delete'}
       busy={mutation.isPending}
-      disabled={invalidAllocation}
+      disabled={invalidAllocation || (action === 'sold' && !payment)}
       onClose={() => setTarget(null)}
       onConfirm={() => target && mutation.mutate(target)}
     >
@@ -130,6 +131,12 @@ export function useOrderActions(onDeleted?: () => void) {
           {!o.inventoryFlow && statusEffects([o], action).map((e, i) => (
             <span key={i}>{e}</span>
           ))}
+          {action === 'sold' && (
+            <RadioGroup aria-label="Pagamento da venda" value={payment} onChange={(e) => setPayment(e.target.value === 'paid' ? 'paid' : 'unpaid')}>
+              <FormControlLabel value="paid" control={<Radio />} label="Já foi paga" />
+              <FormControlLabel value="unpaid" control={<Radio />} label="Ainda falta pagamento" />
+            </RadioGroup>
+          )}
           {saleId && preview.isLoading && <span>A verificar o stock…</span>}
           {saleId && preview.error && <Alert severity="error">{errorMessage(preview.error)}</Alert>}
           {saleId && preview.data && (
@@ -152,7 +159,7 @@ export function useOrderActions(onDeleted?: () => void) {
     </ConfirmDialog>
   );
 
-  return { ask: (a: Action, order: OrderDto) => setTarget({ action: a, order }), dialog };
+  return { ask: (a: Action, order: OrderDto) => { setPayment(''); setTarget({ action: a, order }); }, dialog };
 }
 
 /** Itens de menu «Passar a …» para todos os estados exceto o atual. */

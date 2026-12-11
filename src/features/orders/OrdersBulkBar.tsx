@@ -44,7 +44,7 @@ export function OrdersBulkBar({ orders, selection }: { orders: OrderDto[]; selec
   return (
     <>
       <BulkBar selection={selection} noun={['encomenda', 'encomendas']}>
-        {(['pending', 'printing', 'ready', 'sold'] as const).map((s) => (
+        {(['pending', 'printing', 'ready'] as const).map((s) => (
           <BulkButton
             key={s}
             startIcon={orderStatusIcon[s]}

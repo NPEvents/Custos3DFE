@@ -198,7 +198,7 @@ export function OrdersPage() {
       from: params.get('de') || undefined,
       to: params.get('ate') || undefined,
       sortBy: (params.get('ordem') as SortKey) || 'orderDate',
-      sortDir: (params.get('dir') as 'asc' | 'desc') || 'asc',
+      sortDir: (params.get('dir') as 'asc' | 'desc') || 'desc',
       page: Number(params.get('pagina') || 1),
       pageSize: Number(params.get('n') || 25),
     }),
@@ -226,7 +226,7 @@ export function OrdersPage() {
   const grouped = useOrdersByProduct(groupedQuery, byProduct);
   const selection = useSelection((data?.items ?? []).map((o) => o.id));
   const counts = data?.statusCounts;
-  const activeTotal = counts ? counts.pending + counts.printing + counts.ready : 0;
+  const activeTotal = counts ? counts.pending + counts.printing + counts.ready + (data?.unpaidCount ?? 0) : 0;
   const hasFilters = !!(query.search || query.from || query.to);
 
   const sortBy = (key: SortKey) => setParam({ ordem: key, dir: query.sortBy === key && query.sortDir === 'asc' ? 'desc' : 'asc' }, false);
@@ -364,7 +364,7 @@ export function OrdersPage() {
                     </Box>
                   </Stack>
                   <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', mt: 1.25, gap: 2 }}>
-                    <OrderStatusChip status={o.status} />
+                    <OrderStatusChip status={o.status} paid={o.paid} />
                     <PrintProgress printed={o.printedCount} total={o.itemCount} />
                   </Stack>
                   <Box sx={{ mt: 1 }}>
@@ -431,7 +431,7 @@ export function OrdersPage() {
                             {formatCents(o.totalCents)}
                           </TableCell>
                           <TableCell>
-                            <OrderStatusChip status={o.status} />
+                            <OrderStatusChip status={o.status} paid={o.paid} />
                           </TableCell>
                           <TableCell align="right" onClick={(e) => e.stopPropagation()}>
                             <RowActions o={o} ask={ask} />

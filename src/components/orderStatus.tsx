@@ -32,7 +32,10 @@ export const orderStatusIcon: Record<OrderStatus, ReactElement> = {
 export const statusIcon = (status: OrderStatus, kind: OrderKind = 'order') =>
   kind === 'stock' && status === 'ready' ? <Inventory2Outlined sx={{ fontSize: 16 }} /> : orderStatusIcon[status];
 
-export function OrderStatusChip({ status, kind = 'order' }: { status: OrderStatus; kind?: OrderKind }) {
+export function OrderStatusChip({ status, kind = 'order', paid = true }: { status: OrderStatus; kind?: OrderKind; paid?: boolean }) {
+  if (status === 'sold' && !paid) {
+    return <Pill {...orderStatusColors.printing} icon={<EuroRounded sx={{ fontSize: 16 }} />}>Falta pagamento</Pill>;
+  }
   return (
     <Pill {...orderStatusColors[status]} icon={statusIcon(status, kind)}>
       {statusLabel(status, kind)}

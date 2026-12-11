@@ -13,6 +13,7 @@ import { errorMessage } from '../../services/api';
 import { DirectSaleDialog } from '../sales/DirectSaleDialog';
 import { OrderItemsChecklist } from './OrderItemsChecklist';
 import { ChangeStatusButton, useOrderActions } from './useOrderActions';
+import { usePaymentAction } from './usePaymentAction';
 
 export function OrderDetailPage() {
   const { id } = useParams();
@@ -20,6 +21,7 @@ export function OrderDetailPage() {
   const { data: o, isLoading, error, refetch } = useOrder(id);
   const { ask, dialog } = useOrderActions(() => navigate(o?.kind === 'stock' ? '/stock' : '/encomendas', { replace: true }));
   const [editingSale, setEditingSale] = useState(false);
+  const { askPayment, paymentDialog } = usePaymentAction();
 
   if (isLoading) return <LoadingState />;
   if (error || !o) return <ErrorState message={error ? errorMessage(error) : 'Encomenda não encontrada.'} onRetry={() => refetch()} />;
@@ -39,7 +41,7 @@ export function OrderDetailPage() {
             <span>
               {isStock ? 'Stock' : 'Encomenda'} {formatOrderNumber(o.number)}
             </span>
-            <OrderStatusChip status={o.status} kind={o.kind} />
+            <OrderStatusChip status={o.status} kind={o.kind} paid={o.paid} />
           </Stack>
         }
         subtitle={isStock ? `Criado a ${formatYmd(o.orderDate)}` : `${o.customerName} · ${formatYmd(o.orderDate)}`}
@@ -58,6 +60,7 @@ export function OrderDetailPage() {
               </Button>
             )}
             <ChangeStatusButton order={o} ask={ask} />
+            {sold && !isStock && <Button variant={o.paid ? 'outlined' : 'contained'} startIcon={<EuroRounded />} onClick={() => askPayment(o)}>{o.paid ? 'Marcar como por pagar' : 'Marcar como paga'}</Button>}
             {!sold && (
               <Button
                 variant="outlined"
@@ -122,46 +125,47 @@ export function OrderDetailPage() {
             </SectionCard>
           </Stack>
         ) : (
-        <Stack spacing={2.5}>
-          <SectionCard title="Cliente">
-            <KeyValueRow textValue label="Nome" value={o.customerName} />
-            <KeyValueRow label="Fonte de contacto" value={<ContactSourceLabel source={o.contactSource} />} />
-            <KeyValueRow label="Data da encomenda" value={formatYmd(o.orderDate)} last={!o.notes} />
-            {o.notes && (
-              <Box sx={{ pt: 1.5 }}>
-                <Typography variant="caption">Notas</Typography>
-                <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', mt: 0.5 }}>
-                  {o.notes}
-                </Typography>
-              </Box>
-            )}
-          </SectionCard>
-
-          <SectionCard title="Valores">
-            <KeyValueRow label="Total" value={formatCents(o.totalCents)} strong />
-            <KeyValueRow label="Custo de produção" value={formatCents(o.costCents)} />
-            <KeyValueRow
-              label="Ganho estimado"
-              hint="total − custo"
-              value={
-                <Box component="span" sx={{ color: o.profitCents < 0 ? 'error.main' : 'success.main' }}>
-                  {formatCents(o.profitCents)}
+          <Stack spacing={2.5}>
+            <SectionCard title="Cliente">
+              <KeyValueRow textValue label="Nome" value={o.customerName} />
+              <KeyValueRow label="Fonte de contacto" value={<ContactSourceLabel source={o.contactSource} />} />
+              <KeyValueRow label="Data da encomenda" value={formatYmd(o.orderDate)} last={!o.notes} />
+              {o.notes && (
+                <Box sx={{ pt: 1.5 }}>
+                  <Typography variant="caption">Notas</Typography>
+                  <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', mt: 0.5 }}>
+                    {o.notes}
+                  </Typography>
                 </Box>
-              }
-              last
-            />
-          </SectionCard>
+              )}
+            </SectionCard>
 
-          <SectionCard title="Histórico">
-            <KeyValueRow label="Criada" value={formatDateTime(o.createdAt)} />
-            <KeyValueRow label="Pronta para venda" value={o.readyAt ? formatDateTime(o.readyAt) : '—'} />
-            <KeyValueRow label="Vendida" value={o.soldAt ? formatDateTime(o.soldAt) : '—'} last />
-          </SectionCard>
-        </Stack>
+            <SectionCard title="Valores">
+              <KeyValueRow label="Total" value={formatCents(o.totalCents)} strong />
+              <KeyValueRow label="Custo de produção" value={formatCents(o.costCents)} />
+              <KeyValueRow
+                label="Ganho estimado"
+                hint="total − custo"
+                value={
+                  <Box component="span" sx={{ color: o.profitCents < 0 ? 'error.main' : 'success.main' }}>
+                    {formatCents(o.profitCents)}
+                  </Box>
+                }
+                last
+              />
+            </SectionCard>
+
+            <SectionCard title="Histórico">
+              <KeyValueRow label="Criada" value={formatDateTime(o.createdAt)} />
+              <KeyValueRow label="Pronta para venda" value={o.readyAt ? formatDateTime(o.readyAt) : '—'} />
+              <KeyValueRow label="Vendida" value={o.soldAt ? formatDateTime(o.soldAt) : '—'} last />
+            </SectionCard>
+          </Stack>
         )}
       </Box>
       {dialog}
       {editingSale && <DirectSaleDialog sale={o} onClose={() => setEditingSale(false)} />}
+      {paymentDialog}
     </>
   );
 }

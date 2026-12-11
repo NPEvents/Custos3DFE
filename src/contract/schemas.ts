@@ -396,6 +396,7 @@ export const directSaleInputSchema = z.object({
   customerName: z.string().trim().min(1, 'O nome do cliente é obrigatório.').max(160, 'Máximo 160 caracteres.'),
   contactSource: z.enum(CONTACT_SOURCES, { error: 'Indique a fonte de contacto.' }),
   orderDate: z.iso.date('Data inválida.'),
+  paid: z.boolean().default(true),
   notes: optionalText(2000),
   items: z.array(z.object({
     stockItemId: z.uuid('Selecione um produto em stock.'),
@@ -427,6 +428,7 @@ export const orderItemPrintedSchema = z.object({
 
 export const orderStatusInputSchema = z.object({
   status: z.enum(ORDER_STATUSES, { error: 'Estado inválido. Valores permitidos: pending, printing, ready, sold.' }),
+  paid: z.boolean().optional(),
   stockQuantities: z.array(z.object({ itemId: z.uuid(), quantity: z.number().int().min(0) })).max(200).optional(),
 });
 

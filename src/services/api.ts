@@ -149,8 +149,9 @@ export const api = {
     create: (b: OrderInput) => request<OrderDto>('POST', '/api/orders', b),
     update: (id: string, b: OrderInput) => request<OrderDto>('PUT', `/api/orders/${id}`, b),
     remove: (id: string) => request<void>('DELETE', `/api/orders/${id}`),
-    setStatus: (id: string, status: OrderStatus, stockQuantities?: Array<{ itemId: string; quantity: number }>) =>
-      request<OrderDto>('PATCH', `/api/orders/${id}/status`, { status, stockQuantities }),
+    setStatus: (id: string, status: OrderStatus, stockQuantities?: Array<{ itemId: string; quantity: number }>, paid?: boolean) =>
+      request<OrderDto>('PATCH', `/api/orders/${id}/status`, { status, stockQuantities, paid }),
+    setPayment: (id: string, paid: boolean) => request<OrderDto>('PATCH', `/api/orders/${id}/payment`, { paid }),
     salePreview: (id: string) => request<OrderSalePreviewDto>('GET', `/api/orders/${id}/sale-preview`),
     bulkCreate: (b: OrderBulkCreateInput) => request<BulkCreatedDto>('POST', '/api/orders/bulk-create', b),
     bulkStatus: (ids: string[], status: OrderStatus) => request<BulkResultDto>('POST', '/api/orders/bulk-status', { ids, status }),

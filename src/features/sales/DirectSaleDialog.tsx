@@ -1,5 +1,5 @@
 import DeleteOutlineRounded from '@mui/icons-material/DeleteOutlineRounded';
-import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, MenuItem, Stack, TextField, Typography } from '@mui/material';
+import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, IconButton, MenuItem, Radio, RadioGroup, Stack, TextField, Typography } from '@mui/material';
 import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 import {
@@ -55,6 +55,7 @@ export function DirectSaleDialog({ onClose, sale }: { onClose: () => void; sale?
   const [date, setDate] = useState(sale?.orderDate ?? todayYmd());
   const [lines, setLines] = useState<Line[]>(() => (sale ? saleLines(sale) : []));
   const [error, setError] = useState('');
+  const [payment, setPayment] = useState<'' | 'paid' | 'unpaid'>('');
   const save = useMutation({
     mutationFn: (send: () => Promise<OrderDto>) => send(),
     onSuccess: async () => {
@@ -66,6 +67,10 @@ export function DirectSaleDialog({ onClose, sale }: { onClose: () => void; sale?
   });
   const update = (key: string, change: Partial<Line>) => setLines((current) => current.map((line) => (line.key === key ? { ...line, ...change } : line)));
   const submit = () => {
+    if (!sale && !payment) {
+      setError('Indique se a venda já foi paga.');
+      return;
+    }
     const items = lines.map((line) => ({
       ...(line.itemId ? { id: line.itemId } : { stockItemId: line.stock!.id }),
       quantity: Number(line.quantity),
@@ -83,7 +88,7 @@ export function DirectSaleDialog({ onClose, sale }: { onClose: () => void; sale?
       setError('');
       save.mutate(() => api.updateSale(sale.id, result.data));
     } else {
-      const result = directSaleInputSchema.safeParse(base);
+      const result = directSaleInputSchema.safeParse({ ...base, paid: payment === 'paid' });
       if (!result.success) return fail(result.error.issues);
       setError('');
       save.mutate(() => api.createSale(result.data));
@@ -106,6 +111,15 @@ export function DirectSaleDialog({ onClose, sale }: { onClose: () => void; sale?
               ? 'Os produtos que saem da venda (ou unidades a menos) voltam ao stock; os novos (ou unidades a mais) saem do stock.'
               : 'A venda é definitiva e retira as unidades escolhidas do stock.'}
           </Typography>
+          {!editing && (
+            <>
+              <Typography variant="body2">A venda já foi paga?</Typography>
+              <RadioGroup aria-label="Pagamento da venda" value={payment} onChange={(e) => setPayment(e.target.value === 'paid' ? 'paid' : 'unpaid')}>
+                <FormControlLabel value="paid" control={<Radio />} label="Já foi paga" />
+                <FormControlLabel value="unpaid" control={<Radio />} label="Ainda falta pagamento" />
+              </RadioGroup>
+            </>
+          )}
           {error && <Alert severity="error">{error}</Alert>}
           <TextField label="Cliente" value={customerName} onChange={(e) => setCustomerName(e.target.value)} fullWidth />
           <TextField
