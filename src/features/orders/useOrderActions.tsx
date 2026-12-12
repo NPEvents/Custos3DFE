@@ -9,6 +9,7 @@ import { ORDER_STATUSES, STOCK_STATUSES, statusLabel, type OrderDto, type OrderK
 import { formatCents, formatOrderNumber } from '../../lib/format';
 import { useApplyOrder, useInvalidateOrders } from '../../hooks/queries';
 import { api, errorMessage } from '../../services/api';
+import { SpoolShortageAlert } from './SpoolShortageAlert';
 
 type Action = OrderStatus | 'delete';
 
@@ -152,6 +153,7 @@ export function useOrderActions(onDeleted?: () => void) {
                 </Stack>
               ))}
               {invalidAllocation && <Alert severity="error">Verifique as quantidades e o stock disponível para cada cor.</Alert>}
+              <SpoolShortageAlert lines={o.items.map((item) => ({ item, quantity: item.quantity - (quantities[item.id] ?? item.quantity) }))} />
             </>
           )}
         </Stack>

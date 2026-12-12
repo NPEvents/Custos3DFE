@@ -98,7 +98,7 @@ export function StockAdjustDialog({ item, mode, onClose }: { item: StockItemDto 
         : updated.quantity === 0
           ? `«${updated.productName}» saiu do stock.`
           : `−${n} «${updated.productName}» (agora ${updated.quantity}).`;
-      if (add && !existing && updated.untrackedQuantity > 0) toast.info(`${message} Consumo de filamento não integralmente registado; edição de bobinas bloqueada.`);
+      if (add && !existing && updated.untrackedQuantity > 0) toast.info(`${message} Consumo de filamento não integralmente registado.`);
       else toast.success(message);
       await invalidate();
       if (add && !existing) await qc.invalidateQueries({ queryKey: keys.filaments });

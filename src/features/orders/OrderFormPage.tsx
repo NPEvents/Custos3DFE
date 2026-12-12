@@ -736,6 +736,7 @@ export function OrderFormPage({ kind = 'order' }: { kind?: OrderKind }) {
                             availableOf={availableOf}
                             disabled={sold || l.locked}
                             showErrors={submitted}
+                            includeEmptySpools
                             allowShort
                             deferred={!isEdit || !!existing.data?.inventoryFlow}
                             onChange={(slots) => update(l.key, { slots })}

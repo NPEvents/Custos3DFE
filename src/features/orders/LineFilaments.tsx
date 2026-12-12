@@ -181,7 +181,7 @@ export function LineFilaments({ name, quantity, slots, allocs, options, slotOpti
                     : `A bobina «${last!.name}» só tem ${formatGrams(a!.lastAvailable)} e este filamento precisa de ${formatGrams(a!.need)}.`}{' '}
                   Adicione outra bobina
                   {colorName(last) ? ` com a cor ${colorName(last)}` : ''} para cobrir os <b>{formatGrams(a!.missing)}</b> em falta
-                  {allowShort ? (deferred ? ', ou guarde a encomenda e verifique a disponibilidade ao imprimir.' : includeEmptySpools ? ', ou guarde na mesma: só será descontado o filamento disponível. A edição das bobinas ficará bloqueada para este stock até as unidades saírem.' : `, ou guarde na mesma (a bobina «${last!.name}» fica a 0 g).`) : '.'}
+                  {allowShort ? (deferred ? ', ou guarde a encomenda na mesma: ao imprimir é descontado o que houver.' : ', ou guarde na mesma: só é descontado o filamento disponível (a bobina fica a 0 g).') : '.'}
                 </Alert>
               )}
               {short && !pending && !disabled && (

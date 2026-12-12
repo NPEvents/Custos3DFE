@@ -7,6 +7,7 @@ import type { OrderDto, OrderItemDto } from '../../contract';
 import { useApplyOrder } from '../../hooks/queries';
 import { formatOrderNumber } from '../../lib/format';
 import { api, errorMessage } from '../../services/api';
+import { SpoolShortageAlert } from './SpoolShortageAlert';
 
 interface Pending {
   order: OrderDto;
@@ -86,6 +87,7 @@ export function usePrintedToggle() {
                 <FormControlLabel value="stock" control={<Radio />} label="Já estão no stock: não adicionar nem descontar bobinas" />
               </RadioGroup>
             )}
+            {source === 'new' && <SpoolShortageAlert lines={[{ item: p.item, quantity: p.item.quantity }]} />}
           </>
         ) : (
           <>
