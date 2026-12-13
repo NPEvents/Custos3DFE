@@ -471,6 +471,8 @@ export type StockAvailableQuery = z.input<typeof stockAvailableQuerySchema>;
 /** Tabela «Produtos em stock»: pesquisa e paginação. */
 export const stockListQuerySchema = z.object({
   search: z.string().trim().max(200).optional(),
+  /** true = tira o que está pedido por encomendas: só o que sobra fica (quantidades livres). */
+  available: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(200).default(25),
 });

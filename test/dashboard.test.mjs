@@ -132,15 +132,15 @@ test('vista por produto apresenta quantidade e ligação de cada encomenda', () 
   assert.match(html, /Impresso/);
 });
 
-test('seletor de stock inclui bobinas ativas vazias, mas não concluídas', () => {
+test('seletor de stock inclui bobinas ativas vazias e concluídas (que são reabertas ao usar)', () => {
   const activeEmpty = { id: 'empty', name: 'Bobina vazia ativa', colorHex: null, isActive: true, currentStockGrams: 0 };
   const inactiveEmpty = { id: 'inactive', name: 'Bobina concluída', colorHex: null, isActive: false, currentStockGrams: 0 };
   const activeFull = { id: 'full', name: 'Bobina com filamento', colorHex: null, isActive: true, currentStockGrams: 100 };
   const options = [activeEmpty, inactiveEmpty, activeFull];
   const available = (id) => options.find((s) => s.id === id)?.currentStockGrams ?? 0;
-  assert.deepEqual(availableSpoolOptions(options, '', new Set(), available, true).map((s) => s.id), ['empty', 'full']);
-  assert.deepEqual(availableSpoolOptions(options, '', new Set(), available).map((s) => s.id), ['full']);
-  assert.deepEqual(availableSpoolOptions(options, '', new Set(['empty']), available, true).map((s) => s.id), ['full']);
+  assert.deepEqual(availableSpoolOptions(options, '', new Set(), available, true).map((s) => s.id), ['empty', 'inactive', 'full']);
+  assert.deepEqual(availableSpoolOptions(options, '', new Set(), available).map((s) => s.id), ['inactive', 'full']);
+  assert.deepEqual(availableSpoolOptions(options, '', new Set(['empty']), available, true).map((s) => s.id), ['inactive', 'full']);
   assert.deepEqual(availableSpoolOptions(options, 'inactive', new Set(), available, true).map((s) => s.id), ['empty', 'inactive', 'full']);
 });
 

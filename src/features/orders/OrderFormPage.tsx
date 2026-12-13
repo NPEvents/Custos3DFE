@@ -246,11 +246,12 @@ export function OrderFormPage({ kind = 'order' }: { kind?: OrderKind }) {
   const availableOf = useMemo(
     () => (spoolId: string) => {
       const s = spoolsById.get(spoolId);
-      return s ? round2((s.isActive ? s.currentStockGrams : 0) + (ownUsage.get(spoolId) ?? 0)) : 0;
+      // Bobina concluída que seja escolhida é reaberta com o stock que tinha
+      return s ? round2(s.currentStockGrams + (ownUsage.get(spoolId) ?? 0)) : 0;
     },
     [spoolsById, ownUsage],
   );
-  const spoolOptions = useMemo(() => (filaments.data ?? []).filter((s) => s.isActive), [filaments.data]);
+  const spoolOptions = useMemo(() => filaments.data ?? [], [filaments.data]);
 
   /** Distribui as gramas de cada filamento pelas bobinas, linha a linha (uma bobina pode servir várias). */
   const allocation = useMemo(() => {

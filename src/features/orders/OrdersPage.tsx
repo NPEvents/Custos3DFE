@@ -226,7 +226,11 @@ export function OrdersPage() {
   const grouped = useOrdersByProduct(groupedQuery, byProduct);
   const selection = useSelection((data?.items ?? []).map((o) => o.id));
   const counts = data?.statusCounts;
+  const statusCents = data?.statusTotalCents;
   const activeTotal = counts ? counts.pending + counts.printing + counts.ready + (data?.unpaidCount ?? 0) : 0;
+  /** Total em € com os filtros da página (pesquisa, período e estado). */
+  const shownTotalCents = data?.totalCents ?? 0;
+  const shownCount = query.status ? (counts?.[query.status] ?? 0) : (data?.total ?? 0);
   const hasFilters = !!(query.search || query.from || query.to);
 
   const sortBy = (key: SortKey) => setParam({ ordem: key, dir: query.sortBy === key && query.sortDir === 'asc' ? 'desc' : 'asc' }, false);
@@ -242,7 +246,7 @@ export function OrdersPage() {
     </TableCell>
   );
 
-  const StatusTab = ({ value, label, count, color }: { value: OrderStatus | undefined; label: string; count: number; color?: string }) => {
+  const StatusTab = ({ value, label, count, cents, color }: { value: OrderStatus | undefined; label: string; count: number; cents: number | undefined; color?: string }) => {
     const active = query.status === value;
     return (
       <ButtonBase
@@ -263,7 +267,14 @@ export function OrdersPage() {
         }}
       >
         {color && <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: color }} />}
-        {label}
+        <Box component="span" sx={{ display: 'inline-flex', alignItems: 'baseline', gap: 0.75, flexWrap: 'wrap' }}>
+          {label}
+          {cents !== undefined && (
+            <Box component="span" className="tabular" sx={{ fontSize: '0.8125rem', fontWeight: 500, color: 'text.secondary' }}>
+              {formatCents(cents)}
+            </Box>
+          )}
+        </Box>
         <Box component="span" className="tabular" sx={{ px: 0.75, borderRadius: 999, bgcolor: tokens.surfaceMuted, fontSize: '0.75rem', fontWeight: 600, color: 'text.secondary' }}>
           {count}
         </Box>
@@ -289,9 +300,9 @@ export function OrdersPage() {
       </Tabs>
 
       <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 1, mb: 2 }} role="group" aria-label="Filtrar por estado">
-        <StatusTab value={undefined} label="Todas" count={activeTotal} />
+        <StatusTab value={undefined} label="Todas" count={activeTotal} cents={statusCents && statusCents.pending + statusCents.printing + statusCents.ready + (data?.unpaidCents ?? 0)} />
         {ACTIVE.map((s) => (
-          <StatusTab key={s} value={s} label={ORDER_STATUS_LABELS[s]} count={counts?.[s] ?? 0} color={orderStatusColors[s].fg} />
+          <StatusTab key={s} value={s} label={ORDER_STATUS_LABELS[s]} count={counts?.[s] ?? 0} cents={statusCents?.[s]} color={orderStatusColors[s].fg} />
         ))}
       </Stack>
 
@@ -341,6 +352,20 @@ export function OrdersPage() {
       {!byProduct && data && (data.total > 0 || hasFilters || query.status) && (
         <Card sx={{ position: 'relative' }}>
           {isFetching && <LinearProgress sx={{ position: 'absolute', top: 0, left: 0, right: 0, height: 2, borderRadius: 0 }} />}
+          <Stack
+            direction={{ xs: 'column', sm: 'row' }}
+            spacing={1}
+            sx={{ px: 2, py: 1.5, alignItems: { sm: 'center' }, justifyContent: 'space-between', borderBottom: (t) => `1px solid ${t.palette.divider}` }}
+          >
+            <Typography variant="body2" sx={{ color: 'text.secondary' }}>
+              {shownCount === 1 ? '1 encomenda' : `${shownCount} encomendas`}
+              {query.status ? ` · ${ORDER_STATUS_LABELS[query.status]}` : ''}
+              {hasFilters ? ' · com os filtros atuais' : ''}
+            </Typography>
+            <Typography variant="body2" className="tabular" sx={{ fontWeight: 700 }} aria-label="Total em euros">
+              Total: {formatCents(shownTotalCents)}
+            </Typography>
+          </Stack>
           {data.items.length === 0 ? (
             <Typography color="text.secondary" sx={{ py: 6, textAlign: 'center' }}>
               Nenhuma encomenda corresponde aos filtros.

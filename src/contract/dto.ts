@@ -290,10 +290,16 @@ export interface OrderSalePreviewDto {
 export interface OrderListDto {
   items: OrderDto[];
   unpaidCount: number;
+  /** Valor das encomendas vendidas por pagar (aparecem na vista «Todas»). */
+  unpaidCents: number;
   total: number;
   page: number;
   pageSize: number;
   statusCounts: Record<OrderStatus, number>;
+  /** Valor das encomendas listadas (todos os estados), com a pesquisa e o período aplicados. */
+  totalCents: number;
+  /** Valor das encomendas listadas por estado, com a pesquisa e o período aplicados. */
+  statusTotalCents: Record<OrderStatus, number>;
 }
 
 export interface OrderProductGroupDto {
@@ -350,6 +356,10 @@ export interface StockItemDto {
   usedFilaments: OrderItemFilament[] | null;
   untrackedQuantity: number;
   extras: OrderItemExtra[];
+  /** Unidades do produto pedidas por encomendas por imprimir / em impressão (todas as cores). */
+  orderedUnits: number;
+  /** Quantas destas unidades ficam livres depois de servir as encomendas (0 = todas pedidas). */
+  available: number;
   updatedAt: string;
 }
 

@@ -6,7 +6,9 @@ import SearchRounded from '@mui/icons-material/SearchRounded';
 import {
   Box,
   Button,
+  ButtonBase,
   Card,
+  Chip,
   IconButton,
   InputAdornment,
   LinearProgress,
@@ -23,6 +25,7 @@ import {
   Typography,
 } from '@mui/material';
 import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { ProductImage } from '../../components/ProductImage';
 import { EmptyState, ErrorState, LoadingState, PageHeader } from '../../components/ui';
 import type { StockItemDto } from '../../contract';
@@ -39,8 +42,19 @@ const units = (n: number) => (n === 1 ? '1 unidade' : `${n} unidades`);
 /**
  * Stock: uma linha por produto + cores, com +/− para ajustar (o + imprime mais e gasta as bobinas) e
  * editar (corrige quantidade e bobinas). «Novo stock» põe um produto no stock, cor a cor.
+ *
+ * O filtro «Só o que está livre» tira as unidades já pedidas por encomendas por imprimir / em
+ * impressão: a lista e os totais passam a mostrar só o que sobra depois de as servir.
  */
 export function StockPage() {
+  const [params, setParams] = useSearchParams();
+  const onlyFree = params.get('livre') === '1';
+  const setOnlyFree = (value: boolean) => {
+    const next = new URLSearchParams(params);
+    if (value) next.set('livre', '1');
+    else next.delete('livre');
+    setParams(next, { replace: true });
+  };
   const [input, setInput] = useState('');
   const [search, setSearch] = useState('');
   useEffect(() => {
@@ -51,7 +65,9 @@ export function StockPage() {
   const [pageSize, setPageSize] = useState(25);
   // Nova pesquisa volta à 1.ª página
   useEffect(() => setPage(1), [search]);
-  const available = useStockPage({ search: search || undefined, page, pageSize });
+  // Mudar o filtro também volta à 1.ª página
+  useEffect(() => setPage(1), [onlyFree]);
+  const available = useStockPage({ search: search || undefined, page, pageSize, available: onlyFree ? 'true' : undefined });
   const data = available.data;
   // Ao retirar o último de uma página (deixa de aparecer), volta à última página com linhas
   useEffect(() => {
@@ -78,12 +94,23 @@ export function StockPage() {
       {available.isLoading && <LoadingState />}
       {available.error && <ErrorState message={errorMessage(available.error)} onRetry={() => available.refetch()} />}
 
-      {data && data.total === 0 && !search ? (
+      {data && data.total === 0 && !search && !onlyFree ? (
         <EmptyState
           icon={<Inventory2Outlined />}
           title="Ainda não há stock"
           description="Ponha no stock os produtos que imprimiu sem encomenda: escolha o produto e, por cor, as bobinas e a quantidade. O filamento é descontado das bobinas."
           action={newButton}
+        />
+      ) : data && data.total === 0 && onlyFree && !search ? (
+        <EmptyState
+          icon={<Inventory2Outlined />}
+          title="Tudo o que está em stock está pedido"
+          description="As unidades em stock já estão reservadas a encomendas por imprimir ou em impressão. Desligue o filtro para ver o stock todo."
+          action={
+            <Button variant="outlined" onClick={() => setOnlyFree(false)}>
+              Ver o stock todo
+            </Button>
+          }
         />
       ) : (
         data && (
@@ -96,33 +123,57 @@ export function StockPage() {
                     Produtos em stock
                   </Typography>
                   <Typography variant="subtitle2" sx={{ mt: 0.5 }} className="tabular">
-                    {units(data.totalUnits)} disponíveis · custo {formatCents(data.totalCostCents)}
+                    {units(data.totalUnits)} {onlyFree ? 'livres' : 'disponíveis'} · custo {formatCents(data.totalCostCents)}
                   </Typography>
                   <Typography variant="caption" component="div">
-                    Lucro estimado por unidade: preço de venda (ou sugerido) menos custo do stock.
+                    {onlyFree
+                      ? 'Sem as unidades já pedidas por encomendas (por imprimir ou em impressão).'
+                      : 'Lucro estimado por unidade: preço de venda (ou sugerido) menos custo do stock.'}
                   </Typography>
                 </Box>
-                <TextField
-                  size="small"
-                  placeholder="Pesquisar produto…"
-                  value={input}
-                  onChange={(e) => setInput(e.target.value)}
-                  slotProps={{
-                    htmlInput: { 'aria-label': 'Pesquisar produto em stock' },
-                    input: {
-                      startAdornment: (
-                        <InputAdornment position="start">
-                          <SearchRounded fontSize="small" />
-                        </InputAdornment>
-                      ),
-                    },
-                  }}
-                  sx={{ width: { xs: '100%', sm: 280 } }}
-                />
+                <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', alignItems: 'center' }}>
+                  <Tooltip title="Tira as unidades já pedidas por encomendas e mostra só o que sobra">
+                    <ButtonBase
+                      onClick={() => setOnlyFree(!onlyFree)}
+                      aria-pressed={onlyFree}
+                      sx={{
+                        px: 1.75,
+                        py: 1,
+                        borderRadius: 2,
+                        border: `1px solid ${onlyFree ? tokens.text : tokens.border}`,
+                        bgcolor: onlyFree ? 'background.paper' : 'transparent',
+                        fontWeight: onlyFree ? 600 : 500,
+                        fontSize: '0.875rem',
+                        color: onlyFree ? 'text.primary' : 'text.secondary',
+                        whiteSpace: 'nowrap',
+                        '&:hover': { bgcolor: 'background.paper' },
+                      }}
+                    >
+                      Só o que está livre
+                    </ButtonBase>
+                  </Tooltip>
+                  <TextField
+                    size="small"
+                    placeholder="Pesquisar produto…"
+                    value={input}
+                    onChange={(e) => setInput(e.target.value)}
+                    slotProps={{
+                      htmlInput: { 'aria-label': 'Pesquisar produto em stock' },
+                      input: {
+                        startAdornment: (
+                          <InputAdornment position="start">
+                            <SearchRounded fontSize="small" />
+                          </InputAdornment>
+                        ),
+                      },
+                    }}
+                    sx={{ width: { xs: '100%', sm: 280 } }}
+                  />
+                </Stack>
               </Stack>
               {data.total === 0 ? (
                 <Typography color="text.secondary" sx={{ py: 5, textAlign: 'center' }} variant="body2">
-                  Nenhum produto em stock com «{search}».
+                  {onlyFree ? 'Nada em stock sobra depois de servir as encomendas.' : `Nenhum produto em stock com «${search}».`}
                 </Typography>
               ) : (
                 <TableContainer>
@@ -132,7 +183,8 @@ export function StockPage() {
                         <TableCell sx={{ width: 56 }} />
                         <TableCell>Produto</TableCell>
                         <TableCell>Cores</TableCell>
-                        <TableCell align="center">Quantidade</TableCell>
+                        <TableCell align="center">{onlyFree ? 'Livres' : 'Quantidade'}</TableCell>
+                        {!onlyFree && <TableCell align="center">Reservado</TableCell>}
                         <TableCell align="right">Custo/un.</TableCell>
                         <TableCell align="right">Custo total</TableCell>
                         <TableCell align="right">Preço</TableCell>
@@ -157,8 +209,8 @@ export function StockPage() {
                                   <RemoveRounded fontSize="small" />
                                 </IconButton>
                               </Tooltip>
-                              <Typography className="tabular" sx={{ fontWeight: 600, color: tokens.success, minWidth: 28, textAlign: 'center' }}>
-                                {s.quantity}
+                              <Typography className="tabular" sx={{ fontWeight: 600, color: s.available > 0 ? tokens.success : tokens.warning, minWidth: 28, textAlign: 'center' }}>
+                                {onlyFree ? s.available : s.quantity}
                               </Typography>
                               <Tooltip title="Adicionar ao stock (imprimir mais)">
                                 <IconButton size="small" aria-label={`Adicionar ${s.productName} ao stock`} onClick={() => setAdjust({ item: s, mode: 'add' })}>
@@ -167,6 +219,22 @@ export function StockPage() {
                               </Tooltip>
                             </Stack>
                           </TableCell>
+                          {!onlyFree && (
+                            <TableCell align="center" sx={{ whiteSpace: 'nowrap' }}>
+                              {s.orderedUnits > 0 ? (
+                                <Tooltip title={`${units(s.orderedUnits)} pedidas por encomendas · ${units(Math.max(0, s.available))} livres depois de as servir`}>
+                                  <Chip
+                                    size="small"
+                                    variant="outlined"
+                                    label={`−${Math.min(s.orderedUnits, s.quantity)} · ${Math.max(0, s.available)} livres`}
+                                    sx={{ fontWeight: 600, color: s.available === 0 ? 'warning.main' : 'text.secondary' }}
+                                  />
+                                </Tooltip>
+                              ) : (
+                                <Typography variant="caption" color="text.secondary">—</Typography>
+                              )}
+                            </TableCell>
+                          )}
                           <TableCell align="right" className="tabular">
                             {formatCents(s.unitCostCents)}
                           </TableCell>
