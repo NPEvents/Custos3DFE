@@ -159,6 +159,8 @@ export const api = {
     bulkDelete: (ids: string[]) => request<BulkResultDto>('POST', '/api/orders/bulk-delete', { ids }),
     setItemPrinted: (id: string, itemId: string, printed: boolean, source?: 'new' | 'stock') =>
       request<OrderDto>('PATCH', `/api/orders/${id}/items/${itemId}/printed`, { printed, source }),
+    setItemNotes: (id: string, itemId: string, notes: string | null) =>
+      request<OrderDto>('PATCH', `/api/orders/${id}/items/${itemId}/notes`, { notes }),
   },
 
   sales: (q: SalesQuery) => request<SalesListDto>('GET', `/api/sales${qs(q)}`),

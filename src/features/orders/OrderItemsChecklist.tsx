@@ -1,4 +1,7 @@
-import { Box, Checkbox, CircularProgress, Divider, Stack, Tooltip, Typography } from '@mui/material';
+import CheckRounded from '@mui/icons-material/CheckRounded';
+import CloseRounded from '@mui/icons-material/CloseRounded';
+import EditOutlined from '@mui/icons-material/EditOutlined';
+import { Box, Button, Checkbox, CircularProgress, Divider, IconButton, Stack, TextField, Tooltip, Typography } from '@mui/material';
 import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
@@ -21,6 +24,18 @@ import { usePrintedToggle } from './usePrintedToggle';
  */
 export function OrderItemsChecklist({ order, dense }: { order: OrderDto; dense?: boolean }) {
   const { ask, dialog, busyItemId } = usePrintedToggle();
+  const toast = useToast();
+  const apply = useApplyOrder();
+  const [editing, setEditing] = useState<{ itemId: string; value: string } | null>(null);
+  const saveNotes = useMutation({
+    mutationFn: ({ orderId, itemId, notes }: { orderId: string; itemId: string; notes: string | null }) => api.orders.setItemNotes(orderId, itemId, notes),
+    onSuccess: async (updated) => {
+      setEditing(null);
+      await apply(updated, order.status);
+      toast.success('Notas do produto guardadas.');
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
   const locked = order.status === 'sold';
   const isStock = order.kind === 'stock';
 
@@ -73,7 +88,8 @@ export function OrderItemsChecklist({ order, dense }: { order: OrderDto; dense?:
                   )}
                   {item.productName}
                 </Typography>
-                <Typography variant="caption" component="div" noWrap>
+                <Typography variant="caption" component="div" noWrap sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0 }}>
+                  <Box component="span" sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>
                   {item.stockItemId ? (
                     <Box component="span" sx={{ color: tokens.success, fontWeight: 500 }}>
                       <Inventory2Outlined sx={{ fontSize: 13, verticalAlign: '-2px', mr: 0.5 }} />
@@ -85,8 +101,41 @@ export function OrderItemsChecklist({ order, dense }: { order: OrderDto; dense?:
                     'Por imprimir'
                   )}
                   {isStock && item.printed && ' · em «Produtos em stock»'}
+                  </Box>
                 </Typography>
-                {item.stockColors && item.stockColors.length > 0 && <StockColors colors={item.stockColors} />}
+                {((!!item.stockColors && item.stockColors.length > 0) || !!item.notes) && (
+                  <Stack direction="row" spacing={0.75} sx={{ flexWrap: 'wrap', alignItems: 'center', rowGap: 0.25, mt: 0.25 }}>
+                    {item.stockColors && item.stockColors.length > 0 && <StockColors colors={item.stockColors} />}
+                    {item.notes && (
+                      <Tooltip title={item.notes}>
+                        <Typography
+                          variant="caption"
+                          component="span"
+                          data-item-notes
+                          sx={{
+                            display: 'inline-block',
+                            maxWidth: '100%',
+                            px: 0.75,
+                            py: 0.125,
+                            borderRadius: 1,
+                            bgcolor: tokens.primarySoft,
+                            color: 'text.secondary',
+                            border: `1px dashed ${tokens.border}`,
+                            fontStyle: 'italic',
+                            lineHeight: 1.35,
+                            whiteSpace: 'nowrap',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            verticalAlign: 'middle',
+                            overflowWrap: 'anywhere',
+                          }}
+                        >
+                          {item.notes}
+                        </Typography>
+                      </Tooltip>
+                    )}
+                  </Stack>
+                )}
                 {item.extras.length > 0 && (
                   <Typography variant="caption" component="div" sx={{ overflowWrap: 'anywhere' }}>
                     {[
@@ -98,6 +147,46 @@ export function OrderItemsChecklist({ order, dense }: { order: OrderDto; dense?:
                       .join(' · ')}
                   </Typography>
                 )}
+                {editing?.itemId === item.id ? (
+                  <Stack direction="row" spacing={0.75} sx={{ alignItems: 'flex-start', mt: 0.5, maxWidth: 520 }}>
+                    <TextField
+                      size="small"
+                      fullWidth
+                      multiline
+                      minRows={1}
+                      autoFocus
+                      label={`Notas de ${item.productName}`}
+                      value={editing.value}
+                      disabled={saveNotes.isPending}
+                      onChange={(e) => setEditing({ itemId: item.id, value: e.target.value })}
+                      slotProps={{ htmlInput: { maxLength: 2000 } }}
+                      sx={{ '& .MuiInputBase-input': { fontSize: '0.8125rem' } }}
+                    />
+                    <IconButton
+                      size="small"
+                      color="primary"
+                      aria-label="Guardar notas do produto"
+                      disabled={saveNotes.isPending}
+                      onClick={() => saveNotes.mutate({ orderId: order.id, itemId: item.id, notes: editing.value.trim() || null })}
+                    >
+                      <CheckRounded fontSize="small" />
+                    </IconButton>
+                    <IconButton size="small" aria-label="Cancelar edição das notas" disabled={saveNotes.isPending} onClick={() => setEditing(null)}>
+                      <CloseRounded fontSize="small" />
+                    </IconButton>
+                  </Stack>
+                ) : !locked ? (
+                  <Button
+                    size="small"
+                    variant="text"
+                    startIcon={<EditOutlined sx={{ fontSize: 14 }} />}
+                    aria-label={item.notes ? `Editar notas de ${item.productName}` : `Adicionar notas a ${item.productName}`}
+                    onClick={() => setEditing({ itemId: item.id, value: item.notes ?? '' })}
+                    sx={{ ml: -0.5, minWidth: 0, px: 0.75, py: 0, fontSize: '0.75rem', verticalAlign: 'baseline', textTransform: 'none' }}
+                  >
+                    {item.notes ? 'Editar notas' : 'Adicionar notas'}
+                  </Button>
+                ) : null}
                 {item.filaments && item.filaments.length > 0 && (
                   <Stack direction="row" sx={{ flexWrap: 'wrap', columnGap: 1.25, rowGap: 0.25, alignItems: 'center' }} aria-label="Bobinas usadas">
                     {item.filaments.flatMap((f, i) =>

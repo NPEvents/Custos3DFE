@@ -351,6 +351,8 @@ export const orderItemInputSchema = z.object({
   lineTotalCents: money('O valor final').nullish(),
   /** Extras do produto que esta encomenda não leva (ids dos custos): são descontados no custo da linha. */
   excludedExtras: z.array(z.uuid()).max(50).default([]),
+  /** Notas/observações deste produto nesta encomenda (independentes das notas da encomenda). */
+  notes: optionalText(2000),
   /**
    * Bobinas de cada filamento do produto (pela mesma ordem). Para cada filamento, as gramas das
    * bobinas somam as gramas do produto × quantidade; se uma bobina não chegar, junta-se outra.
@@ -402,6 +404,7 @@ export const directSaleInputSchema = z.object({
     stockItemId: z.uuid('Selecione um produto em stock.'),
     quantity: z.number().int().min(1).max(10_000),
     unitPriceCents: money('O preço'),
+    notes: optionalText(2000),
   })).min(1, 'Adicione pelo menos um produto.').max(200, 'Demasiados produtos.'),
 });
 export type DirectSaleInput = z.input<typeof directSaleInputSchema>;
@@ -416,10 +419,16 @@ export const saleUpdateInputSchema = directSaleInputSchema.omit({ paid: true }).
     stockItemId: z.uuid('Selecione um produto em stock.').optional(),
     quantity: z.number().int().min(1).max(10_000),
     unitPriceCents: money('O preço'),
+    notes: optionalText(2000),
   }).refine((item) => !!item.id !== !!item.stockItemId, 'Cada linha é da venda (id) ou nova do stock (stockItemId).'))
     .min(1, 'Adicione pelo menos um produto.').max(200, 'Demasiados produtos.'),
 });
 export type SaleUpdateInput = z.input<typeof saleUpdateInputSchema>;
+
+export const orderItemNotesSchema = z.object({
+  notes: optionalText(2000),
+});
+export type OrderItemNotesInput = z.input<typeof orderItemNotesSchema>;
 
 export const orderItemPrintedSchema = z.object({
   printed: z.boolean({ error: 'Indique true ou false.' }),

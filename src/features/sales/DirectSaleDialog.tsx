@@ -32,6 +32,8 @@ type Line = {
   /** Unidades já vendidas nesta linha (edição). */
   soldQuantity?: number;
   stock?: StockItemDto;
+  /** Notas/observações deste produto na venda. */
+  notes: string;
 };
 
 const saleLines = (sale: OrderDto): Line[] =>
@@ -43,6 +45,7 @@ const saleLines = (sale: OrderDto): Line[] =>
     quantity: String(item.quantity),
     price: centsToInputText(item.unitPriceCents),
     soldQuantity: item.quantity,
+    notes: item.notes ?? '',
   }));
 
 /** Nova venda a partir do stock ou, com `sale`, edição de uma venda (trocar produtos, quantidades e preços). */
@@ -75,6 +78,7 @@ export function DirectSaleDialog({ onClose, sale }: { onClose: () => void; sale?
       ...(line.itemId ? { id: line.itemId } : { stockItemId: line.stock!.id }),
       quantity: Number(line.quantity),
       unitPriceCents: eurosTextToCents(line.price),
+      notes: line.notes.trim() || null,
     }));
     const base = { customerName, contactSource, orderDate: date, notes: sale?.notes ?? undefined, items };
     if (lines.some((line) => line.stock && Number(line.quantity) > line.stock.quantity)) {
@@ -146,7 +150,7 @@ export function DirectSaleDialog({ onClose, sale }: { onClose: () => void; sale?
             onSelect={(stock) =>
               setLines((current) => [
                 ...current,
-                { key: `stock-${stock.id}`, name: stock.productName, colors: stock.colors, stock, quantity: '1', price: centsToInputText(stock.priceCents) },
+                { key: `stock-${stock.id}`, name: stock.productName, colors: stock.colors, stock, quantity: '1', price: centsToInputText(stock.priceCents), notes: '' },
               ])
             }
           />
@@ -181,6 +185,17 @@ export function DirectSaleDialog({ onClose, sale }: { onClose: () => void; sale?
                   slotProps={{ htmlInput: { inputMode: 'decimal' } }}
                 />
               </Stack>
+              <TextField
+                label="Notas do produto (opcional)"
+                placeholder="Ex.: gravar nome, embalagem para presente…"
+                multiline
+                minRows={1}
+                fullWidth
+                value={line.notes}
+                onChange={(e) => update(line.key, { notes: e.target.value })}
+                slotProps={{ htmlInput: { maxLength: 2000 } }}
+                sx={{ mt: 1 }}
+              />
             </Box>
           ))}
           <Typography sx={{ fontWeight: 600 }}>Total: {total === null ? '—' : formatCents(total)}</Typography>

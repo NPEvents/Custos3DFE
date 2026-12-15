@@ -254,6 +254,8 @@ export interface OrderItemDto {
   stockItemId: string | null;
   /** Cores do produto em stock de onde saiu. */
   stockColors: StockColor[] | null;
+  /** Notas/observações deste produto nesta encomenda (independentes das notas da encomenda). */
+  notes: string | null;
   printed: boolean;
   printedAt: string | null;
 }

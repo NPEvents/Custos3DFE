@@ -63,6 +63,8 @@ interface Line {
   price: string;
   /** Valor final da linha escrito pelo utilizador (vazio = quantidade × preço). Exclui `price`. */
   total: string;
+  /** Notas/observações deste produto (independentes das notas da encomenda). */
+  notes: string;
   printed: boolean;
   /** Linha que sai do stock (encomendas): já impressa, sem bobinas, custo do stock. */
   stock?: { itemId: string; colors: StockColor[]; ownQty: number };
@@ -87,6 +89,7 @@ const lineFromCatalog = (p: CatalogProductDto): Line => ({
   quantity: '',
   price: '',
   total: '',
+  notes: '',
   printed: false,
   locked: false,
 });
@@ -105,6 +108,7 @@ const lineFromStock = (s: StockItemDto): Line => ({
   quantity: '',
   price: '',
   total: '',
+  notes: '',
   printed: true,
   stock: { itemId: s.id, colors: s.colors, ownQty: 0 },
   locked: false,
@@ -128,6 +132,7 @@ const linesFromOrder = (o: OrderDto): Line[] =>
     ...(i.lineTotalCents === i.unitPriceCents * i.quantity
       ? { price: centsToInputText(i.unitPriceCents), total: '' }
       : { price: '', total: centsToInputText(i.lineTotalCents) }),
+    notes: i.notes ?? '',
     printed: i.printed,
     stock: i.stockItemId ? { itemId: i.stockItemId, colors: i.stockColors ?? [], ownQty: i.quantity } : undefined,
     locked: (o.kind === 'stock' || o.inventoryFlow) && i.printed,
@@ -350,6 +355,7 @@ export function OrderFormPage({ kind = 'order' }: { kind?: OrderKind }) {
       unitPriceCents: isStock ? 0 : priceOf(l),
       lineTotalCents: !isStock && hasTotal(l) ? totalOf(l) : null,
       excludedExtras: l.excluded,
+      notes: l.notes.trim() || null,
       filaments: l.slots
         ? l.slots.map((slot, i) => ({
             spools: slot.spoolIds
@@ -721,6 +727,22 @@ export function OrderFormPage({ kind = 'order' }: { kind?: OrderKind }) {
                           )}
                         </Box>
                       )}
+
+                      {/* Notas do produto: independentes das notas da encomenda */}
+                      <Box sx={{ gridColumn: { xs: '1 / -1', '@600': '2 / -1' }, mt: -0.25 }}>
+                        <TextField
+                          size="small"
+                          fullWidth
+                          label="Notas do produto (opcional)"
+                          placeholder="Ex.: cor preta, gravar nome, embalagem diferente…"
+                          multiline
+                          minRows={1}
+                          value={l.notes}
+                          disabled={sold}
+                          onChange={(e) => update(l.key, { notes: e.target.value })}
+                          slotProps={{ htmlInput: { 'aria-label': `Notas de ${l.productName}`, maxLength: 2000 } }}
+                        />
+                      </Box>
 
                       {/* Bobinas de cada filamento: aqui é que se gasta o stock e se sabe o custo real */}
                       <Box sx={{ gridColumn: { xs: '1 / -1', '@600': '2 / -1' }, mt: -0.25 }}>

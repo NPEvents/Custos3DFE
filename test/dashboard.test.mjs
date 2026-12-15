@@ -111,6 +111,59 @@ test('uma venda já paga pode ser marcada como por pagar no detalhe', () => {
   assert.ok(html.includes('Marcar como por pagar'));
 });
 
+test('detalhe mostra as notas de cada produto e permite editá-las enquanto não está vendida', () => {
+  const order = {
+    id: 'pending', number: 7, kind: 'order', status: 'printing', paid: true, customerName: 'Cliente',
+    orderDate: '2026-12-01', contactSource: 'in_person', printedCount: 0, itemCount: 2,
+    totalCents: 1800, costCents: 500, profitCents: 1300, createdAt: '2026-12-01T00:00:00Z',
+    readyAt: null, soldAt: null, notes: 'nota da encomenda',
+    items: [
+      { id: 'a', productId: 'p1', productName: 'Pinha', productImageUrl: null, quantity: 1, unitPriceCents: 800, unitCostCents: 200, lineCostCents: 200, catalogPriceCents: 800, lineTotalCents: 800, extras: [], filaments: null, baseUnitCostCents: null, stockItemId: null, stockColors: null, notes: 'cor preta', printed: false, printedAt: null },
+      { id: 'b', productId: 'p2', productName: 'Vaso', productImageUrl: null, quantity: 1, unitPriceCents: 1000, unitCostCents: 300, lineCostCents: 300, catalogPriceCents: 1000, lineTotalCents: 1000, extras: [], filaments: null, baseUnitCostCents: null, stockItemId: null, stockColors: null, notes: null, printed: false, printedAt: null },
+    ],
+  };
+  const client = new QueryClient();
+  client.setQueryData(['orders', 'detail', 'pending'], order);
+  const render = () => renderToStaticMarkup(React.createElement(QueryClientProvider, { client },
+    React.createElement(MemoryRouter, { initialEntries: ['/encomendas/pending'] },
+      React.createElement(ToastProvider, null, React.createElement(Routes, null,
+        React.createElement(Route, { path: '/encomendas/:id', element: React.createElement(OrderDetailPage) }))))));
+  const html = render();
+  assert.ok(html.includes('cor preta'));
+  assert.ok(html.includes('nota da encomenda'));
+  assert.ok(html.includes('Editar notas de Pinha'));
+  assert.ok(html.includes('Adicionar notas a Vaso'));
+  client.setQueryData(['orders', 'detail', 'pending'], { ...order, status: 'sold', items: order.items.map((item) => ({ ...item, printed: true })) });
+  const soldHtml = render();
+  assert.ok(soldHtml.includes('cor preta'));
+  assert.ok(!soldHtml.includes('Editar notas de Pinha'));
+});
+
+test('nota do produto aparece à frente das cores na listagem', async () => {
+  const { OrderItemsChecklist } = await vite.ssrLoadModule('/src/features/orders/OrderItemsChecklist.tsx');
+  const order = {
+    id: 'list', number: 8, kind: 'order', status: 'printing', paid: true, customerName: 'Cliente',
+    orderDate: '2026-12-01', contactSource: 'in_person', printedCount: 0, itemCount: 1,
+    totalCents: 800, costCents: 200, profitCents: 600, createdAt: '2026-12-01T00:00:00Z',
+    readyAt: null, soldAt: null, notes: null,
+    items: [{
+      id: 'a', productId: 'p1', productName: 'Pinha', productImageUrl: null, quantity: 1, unitPriceCents: 800, unitCostCents: 200,
+      lineCostCents: 200, catalogPriceCents: 800, lineTotalCents: 800, extras: [], filaments: null, baseUnitCostCents: null,
+      stockItemId: 'stock-1', stockColors: [{ name: 'PLA Azul', colorHex: '#0055FF' }, { name: 'PLA Branco', colorHex: '#FFFFFF' }],
+      notes: 'Gravar nome', printed: true, printedAt: null,
+    }],
+  };
+  const html = renderToStaticMarkup(React.createElement(QueryClientProvider, { client: new QueryClient() },
+    React.createElement(MemoryRouter, null, React.createElement(ToastProvider, null,
+      React.createElement(OrderItemsChecklist, { order, dense: true })))));
+  const colorsAt = html.indexOf('aria-label="Cores:');
+  const notesAt = html.indexOf('data-item-notes');
+  assert.ok(colorsAt > -1, 'cores presentes');
+  assert.ok(notesAt > -1, 'nota do produto presente');
+  assert.ok(notesAt > colorsAt, 'nota depois das cores');
+  assert.match(html.slice(notesAt, notesAt + 520), /Gravar nome/);
+});
+
 test('vista por produto apresenta quantidade e ligação de cada encomenda', () => {
   const groups = [{
     productId: 'product', productName: 'Pinha', productImageUrl: null, totalQuantity: 3,
