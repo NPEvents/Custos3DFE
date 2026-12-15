@@ -33,14 +33,16 @@ export function StockAdjustDialog({ item, mode, onClose }: { item: StockItemDto 
   const spoolsById = useMemo(() => new Map((filaments.data ?? []).map((s) => [s.id, s])), [filaments.data]);
   const availableOf = useMemo(() => (id: string) => {
     const s = spoolsById.get(id);
-    return s && s.isActive ? s.currentStockGrams : 0;
+    if (!s) return 0;
+    // Bobina concluída: pode ser usada, mas não desconta filamento
+    return s.isActive ? s.currentStockGrams : Number.POSITIVE_INFINITY;
   }, [spoolsById]);
-  /** Bobinas por concluir com a cor de cada filamento deste stock. */
+  /** Bobinas com a cor de cada filamento deste stock (concluídas incluídas, sem desconto). */
   const slotOptions = useMemo(() => {
-    const active = (filaments.data ?? []).filter((s) => s.isActive);
+    const all = filaments.data ?? [];
     return (i: number): FilamentDto[] => {
       const want: StockColor | undefined = item?.colors[i];
-      return want ? active.filter((s) => keyOf({ colorHex: s.colorHex, name: s.name }) === keyOf(want)) : active;
+      return want ? all.filter((s) => keyOf({ colorHex: s.colorHex, name: s.name }) === keyOf(want)) : all;
     };
   }, [filaments.data, item]);
 

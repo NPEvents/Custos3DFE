@@ -170,6 +170,8 @@ export const api = {
       request<OrderDto>('PATCH', `/api/orders/${id}/items/${itemId}/printed`, { printed, source }),
     setItemNotes: (id: string, itemId: string, notes: string | null) =>
       request<OrderDto>('PATCH', `/api/orders/${id}/items/${itemId}/notes`, { notes }),
+    setCosts: (id: string, costs: Array<{ costId: string; quantity: number; unitCostCents?: number }>) =>
+      request<OrderDto>('PATCH', `/api/orders/${id}/costs`, { costs }),
   },
 
   sales: (q: SalesQuery) => request<SalesListDto>('GET', `/api/sales${qs(q)}`),

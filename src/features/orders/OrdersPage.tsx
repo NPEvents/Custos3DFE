@@ -184,6 +184,25 @@ function RowActions({ o, ask }: { o: OrderDto; ask: ReturnType<typeof useOrderAc
   );
 }
 
+/** Detalhe da encomenda na lista: notas da encomenda (se houver) e, por baixo, os produtos. */
+export function OrderListDetails({ order }: { order: OrderDto }) {
+  return (
+    <>
+      {order.notes && (
+        <Box sx={{ mb: 1.25 }}>
+          <Typography variant="caption" component="div" sx={{ fontWeight: 600, mb: 0.25 }}>
+            Notas da encomenda
+          </Typography>
+          <Typography variant="caption" component="div" sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', color: 'text.secondary' }}>
+            {order.notes}
+          </Typography>
+        </Box>
+      )}
+      <OrderItemsChecklist order={order} dense />
+    </>
+  );
+}
+
 export function OrdersPage() {
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
@@ -393,7 +412,7 @@ export function OrdersPage() {
                     <PrintProgress printed={o.printedCount} total={o.itemCount} />
                   </Stack>
                   <Box sx={{ mt: 1 }}>
-                    <OrderItemsChecklist order={o} dense />
+                    <OrderListDetails order={o} />
                   </Box>
                 </Box>
               ))}
@@ -466,7 +485,7 @@ export function OrdersPage() {
                           <TableCell colSpan={9} sx={{ py: 0, bgcolor: '#fafbfc' }}>
                             <Collapse in={open} timeout="auto" unmountOnExit>
                               <Box sx={{ py: 1.5, pl: 6, pr: 2 }}>
-                                <OrderItemsChecklist order={o} dense />
+                                <OrderListDetails order={o} />
                                 {o.status === 'ready' && (
                                   <Stack direction="row" sx={{ justifyContent: 'flex-end', mt: 1 }}>
                                     <Button size="small" variant="outlined" startIcon={<EuroRounded />} onClick={() => ask('sold', o)}>

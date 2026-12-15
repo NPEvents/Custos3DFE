@@ -20,6 +20,7 @@ import { centsToInputText, eurosTextToCents, formatCents, todayYmd } from '../..
 import { api, errorMessage } from '../../services/api';
 import { StockColors } from '../stock/StockColors';
 import { StockSearch } from '../stock/StockSearch';
+import { OrderCostsField, orderCostQty, orderCostUnitCents, quantityText, type OrderCostLine } from '../orders/OrderCostsField';
 
 /** Linha da venda: já vendida (`itemId`) ou nova, tirada de um produto em stock (`stock`). */
 type Line = {
@@ -57,6 +58,7 @@ export function DirectSaleDialog({ onClose, sale }: { onClose: () => void; sale?
   const [contactSource, setContactSource] = useState<ContactSource>(sale?.contactSource ?? 'in_person');
   const [date, setDate] = useState(sale?.orderDate ?? todayYmd());
   const [lines, setLines] = useState<Line[]>(() => (sale ? saleLines(sale) : []));
+  const [costLines, setCostLines] = useState<OrderCostLine[]>(() => (sale?.costs ?? []).map((c) => ({ ...c, quantity: quantityText(c.quantity) })));
   const [error, setError] = useState('');
   const [payment, setPayment] = useState<'' | 'paid' | 'unpaid'>('');
   const save = useMutation({
@@ -80,7 +82,12 @@ export function DirectSaleDialog({ onClose, sale }: { onClose: () => void; sale?
       unitPriceCents: eurosTextToCents(line.price),
       notes: line.notes.trim() || null,
     }));
-    const base = { customerName, contactSource, orderDate: date, notes: sale?.notes ?? undefined, items };
+    const costs = costLines.map((c) => ({ costId: c.costId, quantity: orderCostQty(c), unitCostCents: orderCostUnitCents(c) }));
+    if (costLines.some((c) => orderCostQty(c) <= 0 || !Number.isFinite(orderCostUnitCents(c)) || orderCostUnitCents(c) < 0)) {
+      setError('Indique uma quantidade e um preço unitário válidos em cada custo adicional.');
+      return;
+    }
+    const base = { customerName, contactSource, orderDate: date, notes: sale?.notes ?? undefined, costs, items };
     if (lines.some((line) => line.stock && Number(line.quantity) > line.stock.quantity)) {
       setError('A quantidade não pode exceder o stock disponível.');
       return;
@@ -199,6 +206,12 @@ export function DirectSaleDialog({ onClose, sale }: { onClose: () => void; sale?
             </Box>
           ))}
           <Typography sx={{ fontWeight: 600 }}>Total: {total === null ? '—' : formatCents(total)}</Typography>
+          <Box>
+            <Typography variant="subtitle2" sx={{ display: 'block', mb: 1 }}>
+              Custos adicionais
+            </Typography>
+            <OrderCostsField value={costLines} onChange={setCostLines} />
+          </Box>
         </Stack>
       </DialogContent>
       <DialogActions sx={{ px: 3, pb: 2.5 }}>

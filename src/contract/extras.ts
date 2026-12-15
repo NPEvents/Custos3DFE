@@ -17,6 +17,25 @@ export interface OrderItemExtra extends ProductExtra {
   included: boolean;
 }
 
+/**
+ * Custo adicional de uma encomenda/venda (não por produto): ex.: embalagem, portes. Fica em
+ * snapshot com o preço unitário do momento em que foi escolhido.
+ */
+export interface OrderCost {
+  costId: string;
+  name: string;
+  /** Quantidade usada nesta encomenda (pode ser uma fração). */
+  quantity: number;
+  /** Preço por unidade em cêntimos, com casas decimais. */
+  unitCostCents: number;
+}
+
+/** Soma exata dos custos adicionais, em cêntimos com casas decimais. */
+export const orderCostsExactCents = (list: OrderCost[]) => round6(list.reduce((s, c) => s + c.quantity * c.unitCostCents, 0));
+
+/** Soma dos custos adicionais arredondada ao cêntimo. */
+export const orderCostsCents = (list: OrderCost[]) => Math.round(orderCostsExactCents(list));
+
 const round6 = (n: number) => Math.round(n * 1e6) / 1e6;
 
 /** Preço por unidade em cêntimos (6 casas decimais). */

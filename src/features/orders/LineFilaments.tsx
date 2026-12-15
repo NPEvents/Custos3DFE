@@ -39,7 +39,7 @@ interface Props {
   quantity: number;
   slots: Slot[];
   allocs: SlotAlloc[];
-  /** Bobinas que se podem escolher (com stock ou concluídas, que são reabertas ao usar), com o stock disponível para esta encomenda. */
+  /** Bobinas que se podem escolher, com o stock disponível para esta encomenda (as concluídas incluídas: usam-se sem desconto). */
   options: FilamentDto[];
   /** Opções só para um filamento (ex.: bobinas de uma cor); por omissão `options`. */
   slotOptions?: (slot: number) => FilamentDto[];
@@ -58,8 +58,8 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
 const colorName = (s: FilamentDto | undefined) => s?.color || s?.name || '';
 
 export function availableSpoolOptions(options: FilamentDto[], selectedId: string, taken: Set<string>, availableOf: (id: string) => number, includeEmptySpools = false) {
-  // As concluídas ficam na lista: se forem usadas, são reabertas com o stock que tinham.
-  return options.filter((s) => !taken.has(s.id) && (s.id === selectedId || availableOf(s.id) > 0 || includeEmptySpools || !s.isActive));
+  // As concluídas ficam na lista: usam-se na mesma, mas não descontam filamento.
+  return options.filter((s) => !taken.has(s.id) && (s.id === selectedId || !s.isActive || availableOf(s.id) > 0 || includeEmptySpools));
 }
 
 /**
@@ -128,7 +128,7 @@ export function LineFilaments({ name, quantity, slots, allocs, options, slotOpti
                               {s.name}
                             </Box>
                             <Box component="span" className="tabular" sx={{ pl: 1, color: s.isActive ? 'text.secondary' : 'warning.main', fontSize: '0.8125rem', whiteSpace: 'nowrap' }}>
-                              {s.isActive ? formatGrams(availableOf(s.id)) : 'concluída · reabre'}
+                              {s.isActive ? formatGrams(availableOf(s.id)) : 'concluída · sem desconto'}
                             </Box>
                           </Box>
                         );
@@ -181,7 +181,7 @@ export function LineFilaments({ name, quantity, slots, allocs, options, slotOpti
                     ? `As bobinas escolhidas só cobrem ${formatGrams(round2(a!.need - a!.missing))} dos ${formatGrams(a!.need)} deste filamento.`
                     : last?.isActive
                       ? `A bobina «${last.name}» só tem ${formatGrams(a!.lastAvailable)} e este filamento precisa de ${formatGrams(a!.need)}.`
-                      : `A bobina «${last!.name}» está concluída e não tem stock.`}{' '}
+                      : `A bobina «${last!.name}» está concluída: não desconta filamento.`}{' '}
                   Adicione outra bobina
                   {colorName(last) ? ` com a cor ${colorName(last)}` : ''} para cobrir os <b>{formatGrams(a!.missing)}</b> em falta
                   {allowShort ? (deferred ? ', ou guarde a encomenda na mesma: ao imprimir é descontado o que houver.' : ', ou guarde na mesma: só é descontado o filamento disponível (a bobina fica a 0 g).') : '.'}

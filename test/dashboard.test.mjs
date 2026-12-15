@@ -102,7 +102,7 @@ test('uma venda já paga pode ser marcada como por pagar no detalhe', () => {
     id: 'sale', number: 1, kind: 'order', status: 'sold', paid: true, customerName: 'Cliente',
     orderDate: '2026-12-01', contactSource: 'in_person', items: [], printedCount: 0, itemCount: 0,
     totalCents: 1000, costCents: 500, profitCents: 500, createdAt: '2026-12-01T00:00:00Z',
-    readyAt: null, soldAt: '2026-12-01T00:00:00Z', notes: null,
+    readyAt: null, soldAt: '2026-12-01T00:00:00Z', notes: null, costs: [], extraCostsCents: 0,
   });
   const html = renderToStaticMarkup(React.createElement(QueryClientProvider, { client },
     React.createElement(MemoryRouter, { initialEntries: ['/encomendas/sale'] },
@@ -139,6 +139,27 @@ test('detalhe mostra as notas de cada produto e permite editá-las enquanto não
   assert.ok(!soldHtml.includes('Editar notas de Pinha'));
 });
 
+test('detalhe mostra os custos adicionais da encomenda e o custo total', () => {
+  const order = {
+    id: 'with-costs', number: 9, kind: 'order', status: 'ready', paid: true, customerName: 'Cliente',
+    orderDate: '2026-12-01', contactSource: 'in_person', printedCount: 1, itemCount: 1,
+    totalCents: 1200, costCents: 700, profitCents: 500, extraCostsCents: 150, createdAt: '2026-12-01T00:00:00Z',
+    readyAt: null, soldAt: null, notes: null,
+    costs: [{ costId: 'c1', name: 'Caixa', quantity: 2, unitCostCents: 50 }, { costId: 'c2', name: 'Fita', quantity: 1, unitCostCents: 50 }],
+    items: [],
+  };
+  const client = new QueryClient();
+  client.setQueryData(['orders', 'detail', 'with-costs'], order);
+  const html = renderToStaticMarkup(React.createElement(QueryClientProvider, { client },
+    React.createElement(MemoryRouter, { initialEntries: ['/encomendas/with-costs'] },
+      React.createElement(ToastProvider, null, React.createElement(Routes, null,
+        React.createElement(Route, { path: '/encomendas/:id', element: React.createElement(OrderDetailPage) }))))));
+  assert.ok(html.includes('Custos adicionais'));
+  assert.ok(html.includes('Caixa × 2'));
+  assert.ok(html.includes('Custo total'));
+  assert.ok(html.includes('Custo de produção'));
+});
+
 test('nota do produto aparece à frente das cores na listagem', async () => {
   const { OrderItemsChecklist } = await vite.ssrLoadModule('/src/features/orders/OrderItemsChecklist.tsx');
   const order = {
@@ -162,6 +183,51 @@ test('nota do produto aparece à frente das cores na listagem', async () => {
   assert.ok(notesAt > -1, 'nota do produto presente');
   assert.ok(notesAt > colorsAt, 'nota depois das cores');
   assert.match(html.slice(notesAt, notesAt + 520), /Gravar nome/);
+});
+
+test('lista de encomendas mostra as notas da encomenda antes dos produtos', async () => {
+  const { OrdersPage, OrderListDetails } = await vite.ssrLoadModule('/src/features/orders/OrdersPage.tsx');
+  // As linhas da tabela só existem com o ecrã largo (como no computador)
+  const prevMatchMedia = globalThis.matchMedia;
+  globalThis.matchMedia = () => ({ matches: false, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {} });
+  try {
+  const order = {
+    id: 'o1', number: 12, kind: 'order', inventoryFlow: true, customerName: 'Ana', contactSource: 'instagram',
+    orderDate: '2026-12-01', status: 'pending', paid: true, notes: 'Entregar até sexta', costs: [], extraCostsCents: 0,
+    itemCount: 1, printedCount: 0, totalCents: 800, costCents: 200, profitCents: 600,
+    createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-01T00:00:00Z', readyAt: null, soldAt: null,
+    items: [{ id: 'i1', productId: 'p1', productName: 'Pinha', productImageUrl: null, quantity: 1, unitPriceCents: 800, unitCostCents: 200, lineCostCents: 200, catalogPriceCents: 800, lineTotalCents: 800, extras: [], filaments: null, baseUnitCostCents: null, stockItemId: null, stockColors: null, notes: null, printed: false, printedAt: null }],
+  };
+  const client = new QueryClient();
+  client.setQueryData(['orders', 'list', { status: undefined, from: undefined, to: undefined, sortBy: 'orderDate', sortDir: 'desc', page: 1, pageSize: 25 }], {
+    items: [order], total: 1, unpaidCount: 0, unpaidCents: 0, page: 1, pageSize: 25,
+    statusCounts: { pending: 1, printing: 0, ready: 0, sold: 0 },
+    totalCents: 800, statusTotalCents: { pending: 800, printing: 0, ready: 0, sold: 0 },
+  });
+  const html = renderToStaticMarkup(React.createElement(QueryClientProvider, { client },
+    React.createElement(MemoryRouter, { initialEntries: ['/encomendas'] },
+      React.createElement(ToastProvider, null, React.createElement(Routes, null,
+        React.createElement(Route, { path: '/encomendas', element: React.createElement(OrdersPage) }))))));
+  // Na lista a tabela só aparece com ecrã largo: o bloco das notas + produtos é testado diretamente
+  const details = renderToStaticMarkup(React.createElement(QueryClientProvider, { client: new QueryClient() },
+    React.createElement(MemoryRouter, null, React.createElement(ToastProvider, null,
+      React.createElement(OrderListDetails, { order })))));
+  const notesAt = details.indexOf('Notas da encomenda');
+  const productAt = details.indexOf('Pinha');
+  assert.ok(notesAt > -1, 'notas da encomenda presentes');
+  assert.ok(productAt > -1, 'produtos presentes');
+  assert.ok(notesAt < productAt, 'notas antes dos produtos');
+  assert.ok(details.includes('Entregar até sexta'));
+  // Sem notas, os produtos aparecem logo
+  const noNotes = renderToStaticMarkup(React.createElement(QueryClientProvider, { client: new QueryClient() },
+    React.createElement(MemoryRouter, null, React.createElement(ToastProvider, null,
+      React.createElement(OrderListDetails, { order: { ...order, notes: null } })))));
+  assert.ok(!noNotes.includes('Notas da encomenda'));
+  assert.ok(noNotes.includes('Pinha'));
+  void OrdersPage; void html;
+  } finally {
+    globalThis.matchMedia = prevMatchMedia;
+  }
 });
 
 test('vista por produto apresenta quantidade e ligação de cada encomenda', () => {

@@ -57,7 +57,8 @@ export function StockFormDialog({ open, item, onClose }: { open: boolean; item: 
   const [submitted, setSubmitted] = useState(false);
 
   const spoolsById = useMemo(() => new Map((filaments.data ?? []).map((s) => [s.id, s])), [filaments.data]);
-  const active = useMemo(() => (filaments.data ?? []).filter((s) => s.isActive), [filaments.data]);
+  // Bobinas concluídas também se podem escolher: usam-se mas não descontam filamento
+  const active = useMemo(() => filaments.data ?? [], [filaments.data]);
   /** Ao editar: o filamento das unidades que estão no stock volta às bobinas de onde saiu. */
   const returned = useMemo(() => {
     const m = new Map<string, number>();
@@ -67,7 +68,8 @@ export function StockFormDialog({ open, item, onClose }: { open: boolean; item: 
   const availableOf = useMemo(
     () => (id: string) => {
       const s = spoolsById.get(id);
-      return round2((s?.isActive ? s.currentStockGrams : 0) + (returned.get(id) ?? 0));
+      if (!s) return 0;
+      return round2((s.isActive ? s.currentStockGrams : Number.POSITIVE_INFINITY) + (returned.get(id) ?? 0));
     },
     [spoolsById, returned],
   );

@@ -12,6 +12,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   allocateGrams,
+  orderCostsCents,
   CONTACT_SOURCE_LABELS,
   CONTACT_SOURCES,
   extrasCents,
@@ -40,6 +41,7 @@ import { tokens } from '../../theme/theme';
 import { StockColors } from '../stock/StockColors';
 import { StockSearch } from '../stock/StockSearch';
 import { LineFilaments, type Slot, type SlotAlloc } from './LineFilaments';
+import { OrderCostsField, orderCostQty, orderCostUnitCents, quantityText, type OrderCostLine } from './OrderCostsField';
 
 interface Line {
   key: string;
@@ -181,6 +183,8 @@ export function OrderFormPage({ kind = 'order' }: { kind?: OrderKind }) {
   const [contactSource, setContactSource] = useState<ContactSource | ''>('');
   const [orderDate, setOrderDate] = useState(todayYmd());
   const [notes, setNotes] = useState('');
+  /** Custos adicionais da encomenda (escolhidos em Custos, quantidades próprias). */
+  const [costLines, setCostLines] = useState<OrderCostLine[]>([]);
   const [lines, setLines] = useState<Line[]>([]);
   /** Nº de encomendas iguais a criar (vazio = 1). */
   const [copies, setCopies] = useState('');
@@ -199,6 +203,7 @@ export function OrderFormPage({ kind = 'order' }: { kind?: OrderKind }) {
       setContactSource(o.contactSource ?? '');
       setOrderDate(o.orderDate);
       setNotes(o.notes ?? '');
+      setCostLines((o.costs ?? []).map((c) => ({ ...c, quantity: quantityText(c.quantity) })));
       setLines(linesFromOrder(o));
       initialized.current = true;
     }
@@ -251,8 +256,10 @@ export function OrderFormPage({ kind = 'order' }: { kind?: OrderKind }) {
   const availableOf = useMemo(
     () => (spoolId: string) => {
       const s = spoolsById.get(spoolId);
-      // Bobina concluída que seja escolhida é reaberta com o stock que tinha
-      return s ? round2(s.currentStockGrams + (ownUsage.get(spoolId) ?? 0)) : 0;
+      if (!s) return 0;
+      // Bobina concluída: pode ser usada, mas não desconta filamento (dá sempre o que é preciso)
+      if (!s.isActive) return Number.POSITIVE_INFINITY;
+      return round2(s.currentStockGrams + (ownUsage.get(spoolId) ?? 0));
     },
     [spoolsById, ownUsage],
   );
@@ -325,9 +332,13 @@ export function OrderFormPage({ kind = 'order' }: { kind?: OrderKind }) {
       cost += q * c.cents;
       units += q;
     });
-    return { total, cost, profit: total - cost, units, valid, estimated };
+    // Custos adicionais: só contam se as quantidades e os preços forem válidos (e não no stock)
+    const extraCosts = isStock ? 0 : orderCostsCents(costLines.map((c) => ({ ...c, quantity: orderCostQty(c), unitCostCents: orderCostUnitCents(c) })));
+    const extraValid = isStock || costLines.every((c) => orderCostQty(c) > 0 && Number.isFinite(orderCostUnitCents(c)) && orderCostUnitCents(c) >= 0);
+    cost += extraCosts;
+    return { total, cost, profit: total - cost, extraCosts, units, valid: valid && extraValid, estimated };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lines, allocation, spoolsById]);
+  }, [lines, allocation, spoolsById, costLines, isStock]);
 
   /** Bobinas por escolher. (Se uma bobina não chega, grava na mesma: a bobina fica a 0 g.) */
   const spoolProblems = allocation.perLine.some((a) => a?.some((s) => s.incomplete));
@@ -347,6 +358,7 @@ export function OrderFormPage({ kind = 'order' }: { kind?: OrderKind }) {
     contactSource: isStock ? null : contactSource || (undefined as unknown as ContactSource),
     orderDate,
     notes: notes || null,
+    costs: isStock ? [] : costLines.map((c) => ({ costId: c.costId, quantity: orderCostQty(c), unitCostCents: orderCostUnitCents(c) })),
     items: lines.map((l, idx) => ({
       id: l.id ?? null,
       productId: l.productId,
@@ -520,6 +532,25 @@ export function OrderFormPage({ kind = 'order' }: { kind?: OrderKind }) {
               <FormField label="Notas (opcional)" placeholder="Ex.: entregar até sexta, cor preferida…" multiline minRows={2} value={notes} onChange={(e) => setNotes(e.target.value)} />
             </Stack>
           </SectionCard>
+          )}
+
+          {!isStock && (
+            <SectionCard title="Custos adicionais" subtitle="Custos de Custos escolhidos só para esta encomenda: embalagem, portes, fita… O preço unitário pode ser alterado sem mexer no custo original.">
+              <OrderCostsField
+                value={costLines}
+                onChange={setCostLines}
+                disabled={sold}
+                error={
+                  totals.valid
+                    ? undefined
+                    : costLines.some((c) => orderCostQty(c) <= 0)
+                      ? 'Indique uma quantidade maior que 0.'
+                      : costLines.some((c) => !Number.isFinite(orderCostUnitCents(c)) || orderCostUnitCents(c) < 0)
+                        ? 'Indique um preço unitário válido (≥ 0).'
+                        : undefined
+                }
+              />
+            </SectionCard>
           )}
 
           <SectionCard

@@ -1,6 +1,6 @@
 // ⚠️ Ficheiro gerado por `npm run sync-contract` a partir de backend/src/contract. Não editar aqui.
 /** Tipos das respostas da API (JSON). */
-import type { OrderItemExtra, ProductExtra } from './extras.js';
+import type { OrderCost, OrderItemExtra, ProductExtra } from './extras.js';
 import type { OrderItemFilament, ProductDimensions, ProductFilament, StockColor } from './materials.js';
 import type { ContactSource, MovementType, OrderKind, OrderStatus, PrintStatus, StockStatus } from './schemas.js';
 
@@ -301,12 +301,17 @@ export interface OrderDto {
   status: OrderStatus;
   paid: boolean;
   notes: string | null;
+  /** Custos adicionais escolhidos para esta encomenda/venda (embalagem, portes…). */
+  costs: OrderCost[];
+  /** Soma dos custos adicionais, em cêntimos. */
+  extraCostsCents: number;
   items: OrderItemDto[];
   itemCount: number;
   printedCount: number;
   totalCents: number;
+  /** Custo de produção dos produtos + custos adicionais. */
   costCents: number;
-  /** Ganho estimado = total − custo de produção. */
+  /** Ganho estimado = total − custo. */
   profitCents: number;
   readyAt: string | null;
   soldAt: string | null;

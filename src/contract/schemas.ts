@@ -404,6 +404,31 @@ export const orderItemInputSchema = z.object({
 });
 export type OrderItemInput = z.input<typeof orderItemInputSchema>;
 
+/** Custo adicional escolhido numa encomenda/venda (custo de Custos + quantidade usada). */
+export const orderCostInputSchema = z.object({
+  costId: z.uuid('Custo inválido.'),
+  quantity: z
+    .number({ error: 'Indique a quantidade.' })
+    .positive('A quantidade tem de ser maior que 0.')
+    .max(10_000, 'Quantidade demasiado elevada.')
+    .refine((v) => Math.abs(v * 1e6 - Math.round(v * 1e6)) < 1e-6, 'No máximo 6 casas decimais.')
+    .default(1),
+  /** Preço por unidade (cêntimos) alterado nesta encomenda/venda; omitido = preço do custo em Custos. */
+  unitCostCents: z
+    .number({ error: 'Indique o custo unitário.' })
+    .min(0, 'O custo unitário não pode ser negativo.')
+    .max(100_000_000, 'Custo unitário demasiado elevado.')
+    .refine((v) => maxDecimals(v, 6), 'No máximo 6 casas decimais.')
+    .nullish(),
+});
+export type OrderCostInput = z.input<typeof orderCostInputSchema>;
+
+const orderCostsListSchema = z
+  .array(orderCostInputSchema)
+  .max(50, 'Demasiados custos.')
+  .default([])
+  .refine((list) => new Set(list.map((c) => c.costId)).size === list.length, 'O mesmo custo aparece duas vezes.');
+
 export const orderInputSchema = z
   .object({
     kind: z.enum(ORDER_KINDS).default('order'),
@@ -412,6 +437,8 @@ export const orderInputSchema = z
     contactSource: z.enum(CONTACT_SOURCES, { error: 'Indique a fonte de contacto.' }).nullish(),
     orderDate: z.iso.date('Data inválida.'),
     notes: optionalText(2000),
+    /** Custos adicionais da encomenda (como os extras do produto, mas para toda a encomenda). */
+    costs: orderCostsListSchema,
     items: z.array(orderItemInputSchema).min(1, 'Adicione pelo menos um produto.').max(200, 'Demasiados produtos.'),
   })
   .superRefine((v, ctx) => {
@@ -431,6 +458,8 @@ export const directSaleInputSchema = z.object({
   orderDate: z.iso.date('Data inválida.'),
   paid: z.boolean().default(true),
   notes: optionalText(2000),
+  /** Custos adicionais da venda (somam ao custo de produção). */
+  costs: orderCostsListSchema,
   items: z.array(z.object({
     stockItemId: z.uuid('Selecione um produto em stock.'),
     quantity: z.number().int().min(1).max(10_000),
@@ -460,6 +489,12 @@ export const orderItemNotesSchema = z.object({
   notes: optionalText(2000),
 });
 export type OrderItemNotesInput = z.input<typeof orderItemNotesSchema>;
+
+/** Atualiza os custos adicionais de uma encomenda/venda. */
+export const orderCostsSchema = z.object({
+  costs: orderCostsListSchema,
+});
+export type OrderCostsInput = z.input<typeof orderCostsSchema>;
 
 export const orderItemPrintedSchema = z.object({
   printed: z.boolean({ error: 'Indique true ou false.' }),

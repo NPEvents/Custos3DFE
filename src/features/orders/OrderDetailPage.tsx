@@ -2,14 +2,16 @@ import ArrowBackRounded from '@mui/icons-material/ArrowBackRounded';
 import DeleteOutlineRounded from '@mui/icons-material/DeleteOutlineRounded';
 import EditOutlined from '@mui/icons-material/EditOutlined';
 import EuroRounded from '@mui/icons-material/EuroRounded';
-import { Box, Button, Stack, Typography } from '@mui/material';
+import { useMutation } from '@tanstack/react-query';
+import { Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Stack, Typography } from '@mui/material';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ContactSourceLabel, OrderStatusChip, PrintProgress } from '../../components/orderStatus';
 import { ErrorState, KeyValueRow, LoadingState, PageHeader, SectionCard } from '../../components/ui';
 import { useOrder } from '../../hooks/queries';
-import { formatCents, formatDateTime, formatOrderNumber, formatYmd } from '../../lib/format';
-import { errorMessage } from '../../services/api';
+import { formatCents, formatDateTime, formatOrderNumber, formatUnitCost, formatYmd } from '../../lib/format';
+import { api, errorMessage } from '../../services/api';
+import { OrderCostsDialog } from './OrderCostsDialog';
 import { DirectSaleDialog } from '../sales/DirectSaleDialog';
 import { OrderItemsChecklist } from './OrderItemsChecklist';
 import { ChangeStatusButton, useOrderActions } from './useOrderActions';
@@ -21,6 +23,7 @@ export function OrderDetailPage() {
   const { data: o, isLoading, error, refetch } = useOrder(id);
   const { ask, dialog } = useOrderActions(() => navigate(o?.kind === 'stock' ? '/stock' : '/encomendas', { replace: true }));
   const [editingSale, setEditingSale] = useState(false);
+  const [editingCosts, setEditingCosts] = useState(false);
   const { askPayment, paymentDialog } = usePaymentAction();
 
   if (isLoading) return <LoadingState />;
@@ -140,9 +143,36 @@ export function OrderDetailPage() {
               )}
             </SectionCard>
 
-            <SectionCard title="Valores">
+            <SectionCard
+              title="Valores"
+              action={
+                <Button size="small" variant="outlined" startIcon={<EditOutlined />} onClick={() => setEditingCosts(true)} aria-label="Editar custos adicionais">
+                  Custos adicionais
+                </Button>
+              }
+            >
               <KeyValueRow label="Total" value={formatCents(o.totalCents)} strong />
-              <KeyValueRow label="Custo de produção" value={formatCents(o.costCents)} />
+              <KeyValueRow label="Custo de produção" value={formatCents(o.costCents - (o.extraCostsCents ?? 0))} />
+              {(o.costs ?? []).length > 0 && (
+                <Box sx={{ mb: 1 }}>
+                  <Typography variant="caption" component="div" sx={{ mb: 0.5 }}>
+                    Custos adicionais
+                  </Typography>
+                  {(o.costs ?? []).map((c) => (
+                    <KeyValueRow
+                      key={c.costId}
+                      label={`${c.name}${c.quantity === 1 ? '' : ` × ${c.quantity.toLocaleString('pt-PT')}`} · ${formatUnitCost(c.unitCostCents)}/un.`}
+                      value={formatUnitCost(c.quantity * c.unitCostCents)}
+                    />
+                  ))}
+                  {(o.costs ?? []).length === 0 && (
+                    <Typography variant="caption" component="div" color="text.secondary">
+                      Sem custos adicionais. Use «Custos adicionais» para acrescentar ou alterar.
+                    </Typography>
+                  )}
+                </Box>
+              )}
+              <KeyValueRow label="Custo total" hint={o.extraCostsCents ? 'produção + custos adicionais' : undefined} value={formatCents(o.costCents)} />
               <KeyValueRow
                 label="Ganho estimado"
                 hint="total − custo"
@@ -165,6 +195,7 @@ export function OrderDetailPage() {
       </Box>
       {dialog}
       {editingSale && <DirectSaleDialog sale={o} onClose={() => setEditingSale(false)} />}
+      {editingCosts && <OrderCostsDialog order={o} onClose={() => setEditingCosts(false)} />}
       {paymentDialog}
     </>
   );
