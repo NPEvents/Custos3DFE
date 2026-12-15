@@ -1,3 +1,4 @@
+import CategoryOutlined from '@mui/icons-material/CategoryOutlined';
 import ChevronLeftRounded from '@mui/icons-material/ChevronLeftRounded';
 import ChevronRightRounded from '@mui/icons-material/ChevronRightRounded';
 import GridViewOutlined from '@mui/icons-material/GridViewOutlined';
@@ -43,6 +44,7 @@ const mainNav: NavItem[] = [
   { to: '/stock', label: 'Stock', icon: <Inventory2Outlined /> },
   { to: '/vendas', label: 'Vendas', icon: <PaidOutlined /> },
   { to: '/custos', label: 'Custos', icon: <ShoppingBasketOutlined /> },
+  { to: '/catalogos', label: 'Catálogos', icon: <CategoryOutlined /> },
 ];
 const paramNav: NavItem[] = [
   { to: '/parametros/impressoras', label: 'Impressoras', icon: <PrintOutlined /> },

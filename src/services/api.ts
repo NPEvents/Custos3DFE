@@ -9,6 +9,8 @@ import type {
   OrderBulkChanges,
   OrderBulkCreateInput,
   CatalogProductDto,
+  CatalogDto,
+  CatalogInput,
   OrderDto,
   OrderSalePreviewDto,
   OrderInput,
@@ -133,6 +135,13 @@ export const api = {
 
   catalog: (search: string, limit = 8, signal?: AbortSignal) =>
     request<CatalogProductDto[]>('GET', `/api/catalog/products${qs({ search, limit })}`, undefined, signal),
+
+  catalogs: {
+    list: () => request<CatalogDto[]>('GET', '/api/catalogs'),
+    create: (b: CatalogInput) => request<CatalogDto>('POST', '/api/catalogs', b),
+    update: (id: string, b: CatalogInput) => request<CatalogDto>('PUT', `/api/catalogs/${id}`, b),
+    remove: (id: string) => request<void>('DELETE', `/api/catalogs/${id}`),
+  },
 
   stock: {
     page: (q: StockListQuery, signal?: AbortSignal) => request<StockListDto>('GET', `/api/stock${qs(q)}`, undefined, signal),

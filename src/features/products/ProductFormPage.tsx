@@ -27,7 +27,7 @@ import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { statusColors, statusIcon } from '../../components/status';
 import { useToast } from '../../components/toast';
 import { DecimalField, ErrorState, FormField, InfoBox, LoadingState, PageHeader, SectionCard } from '../../components/ui';
-import { useApplyProduct, useCosts, useInvalidateAll, usePrinters, useProduct, useSalesSettings } from '../../hooks/queries';
+import { useApplyProduct, useCatalogs, useCosts, useInvalidateAll, usePrinters, useProduct, useSalesSettings } from '../../hooks/queries';
 import { apiFieldErrors, numOrNaN, validate, type FieldErrors } from '../../lib/forms';
 import { centsOr, centsToInputText, dimensionCmError, dimensionCmToMm, dimensionMmToInput, eurosTextToCents, formatCents, formatDuration, formatFactor, formatGrams, formatPerHour, parseDecimal, toInputText } from '../../lib/format';
 import { api, errorMessage } from '../../services/api';
@@ -63,6 +63,8 @@ interface Form {
   widthCm: string;
   heightCm: string;
   extras: ExtraLine[];
+  /** Catálogo → grupo escolhido (o grupo é obrigatório em cada catálogo). */
+  catalogs: Record<string, string>;
 }
 
 const emptyForm = (): Form => ({
@@ -83,6 +85,7 @@ const emptyForm = (): Form => ({
   widthCm: '',
   heightCm: '',
   extras: [],
+  catalogs: {},
 });
 
 const fromProduct = (p: ProductDto): Form => ({
@@ -103,6 +106,7 @@ const fromProduct = (p: ProductDto): Form => ({
   widthCm: dimensionMmToInput(p.dimensions?.widthMm),
   heightCm: dimensionMmToInput(p.dimensions?.heightMm),
   extras: p.extras.map((e) => ({ ...e, quantity: toInputText(e.quantity) })),
+  catalogs: Object.fromEntries((p.catalogs ?? []).map((c) => [c.catalogId, c.groupId])),
 });
 
 const DIMENSIONS = [
@@ -134,6 +138,7 @@ function toPayload(f: Form) {
     modelUrl: f.modelUrl.trim() || null,
     dimensions: { lengthMm: dimensionCmToMm(f.lengthCm), widthMm: dimensionCmToMm(f.widthCm), heightMm: dimensionCmToMm(f.heightCm) },
     extras: f.extras.map((e) => ({ costId: e.costId, quantity: extraQty(e) })),
+    catalogs: Object.entries(f.catalogs).map(([catalogId, groupId]) => ({ catalogId, groupId })),
   };
 }
 
@@ -157,6 +162,7 @@ export function ProductFormPage({ duplicate = false }: { duplicate?: boolean }) 
   const printers = usePrinters();
   const settings = useSalesSettings();
   const costs = useCosts();
+  const catalogs = useCatalogs();
 
   const [form, setForm] = useState<Form>(emptyForm);
   const [errors, setErrors] = useState<FieldErrors>({});
@@ -277,6 +283,10 @@ export function ProductFormPage({ duplicate = false }: { duplicate?: boolean }) 
       const error = dimensionCmError(form[d.key]);
       if (error) errs[`dimensions.${d.apiKey}`] = error;
     }
+    // Em cada catálogo escolhido o grupo é obrigatório
+    if (Object.entries(form.catalogs).some(([catalogId, groupId]) => !groupId && (catalogs.data ?? []).some((c) => c.id === catalogId))) {
+      errs.catalogs = 'Escolha o grupo de cada catálogo.';
+    }
     if (errs.filaments && form.filaments.length > 0 && form.filaments.every((f) => !filamentError(f.grams))) delete errs.filaments;
     setErrors(errs);
     if (Object.keys(errs).length > 0) {
@@ -383,6 +393,79 @@ export function ProductFormPage({ duplicate = false }: { duplicate?: boolean }) 
                   Comprimento × largura × altura da peça impressa, em centímetros.
                 </Typography>
               </Box>
+            </Stack>
+          </SectionCard>
+
+          <SectionCard title="Catálogos" subtitle="Opcional. Escolha os catálogos a que o produto pertence e, em cada um, o grupo.">
+            <Stack spacing={1.5}>
+              <FormField
+                label="Adicionar a um catálogo"
+                select
+                value=""
+                disabled={(catalogs.data ?? []).every((c) => c.id in form.catalogs)}
+                onChange={(e) => {
+                  const catalogId = e.target.value;
+                  if (!catalogId) return;
+                  setForm((f) => ({ ...f, catalogs: { ...f.catalogs, [catalogId]: '' } }));
+                }}
+                helperText={(catalogs.data ?? []).length === 0 ? 'Crie catálogos na página Catálogos.' : undefined}
+              >
+                <MenuItem value="">— Escolher catálogo —</MenuItem>
+                {(catalogs.data ?? [])
+                  .filter((c) => !(c.id in form.catalogs))
+                  .map((c) => (
+                    <MenuItem key={c.id} value={c.id}>
+                      {c.name}
+                    </MenuItem>
+                  ))}
+              </FormField>
+              {Object.entries(form.catalogs).map(([catalogId, groupId]) => {
+                const catalog = (catalogs.data ?? []).find((c) => c.id === catalogId);
+                if (!catalog) return null;
+                return (
+                  <Stack key={catalogId} direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ alignItems: { sm: 'flex-start' } }}>
+                    <FormField label="Catálogo" value={catalog.name} disabled sx={{ flex: 1 }} />
+                    <FormField
+                      label="Grupo"
+                      select
+                      required
+                      value={groupId}
+                      onChange={(e) => setForm((f) => ({ ...f, catalogs: { ...f.catalogs, [catalogId]: e.target.value } }))}
+                      error={!!errors.catalogs && !groupId}
+                      sx={{ flex: 1 }}
+                    >
+                      <MenuItem value="" disabled>
+                        Escolha o grupo
+                      </MenuItem>
+                      {catalog.groups.map((g) => (
+                        <MenuItem key={g.id} value={g.id}>
+                          {g.name}
+                        </MenuItem>
+                      ))}
+                    </FormField>
+                    <Tooltip title="Remover do catálogo">
+                      <span style={{ marginTop: 27 }}>
+                        <IconButton
+                          aria-label={`Remover do catálogo ${catalog.name}`}
+                          onClick={() =>
+                            setForm((f) => {
+                              const { [catalogId]: _gone, ...rest } = f.catalogs;
+                              return { ...f, catalogs: rest };
+                            })
+                          }
+                        >
+                          <DeleteOutlineRounded fontSize="small" />
+                        </IconButton>
+                      </span>
+                    </Tooltip>
+                  </Stack>
+                );
+              })}
+              {errors.catalogs && (
+                <Typography variant="caption" color="error">
+                  {errors.catalogs}
+                </Typography>
+              )}
             </Stack>
           </SectionCard>
 

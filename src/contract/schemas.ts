@@ -247,9 +247,36 @@ const productDimensionsSchema = z
   .nullish()
   .transform((d) => (d && (d.lengthMm !== null || d.widthMm !== null || d.heightMm !== null) ? d : null));
 
+const catalogGroupName = trimmed('O nome do grupo', 80);
+
+/** Relação do produto com um catálogo: se existir catálogo, o grupo é obrigatório. */
+const productCatalogRef = z.object({
+  catalogId: z.uuid('Catálogo inválido.'),
+  groupId: z.uuid('Escolha o grupo do catálogo.'),
+});
+
+const productCatalogsSchema = z
+  .array(productCatalogRef)
+  .max(50, 'Demasiados catálogos.')
+  .default([])
+  .refine((list) => new Set(list.map((c) => c.catalogId)).size === list.length, 'O mesmo catálogo aparece duas vezes.');
+
+export const catalogInputSchema = z.object({
+  name: trimmed('O nome do catálogo', 120),
+  /** Grupos possíveis dentro do catálogo (pelo menos um). */
+  groups: z
+    .array(catalogGroupName)
+    .min(1, 'Adicione pelo menos um grupo.')
+    .max(100, 'Demasiados grupos.')
+    .refine((names) => new Set(names.map((n) => n.toLowerCase())).size === names.length, 'Há grupos com o mesmo nome.'),
+});
+export type CatalogInput = z.input<typeof catalogInputSchema>;
+
 export const productInputSchema = z.object({
   name: trimmed('O nome do produto', 200),
   isB2B: z.boolean().default(false),
+  /** Catálogos a que o produto pertence (vazio = null: sem catálogo). */
+  catalogs: productCatalogsSchema,
   ...productFields,
   /** Tamanho do modelo (mm). */
   dimensions: productDimensionsSchema,
@@ -285,6 +312,10 @@ export const productListQuerySchema = z.object({
   includeB2B: z.union([z.boolean(), z.enum(['true', 'false']).transform((v) => v === 'true')]).default(false),
   status: z.enum(PRINT_STATUSES).optional(),
   printerId: z.uuid().optional(),
+  /** Só os produtos deste catálogo (exportação por catálogo). */
+  catalogId: z.uuid().optional(),
+  /** Só os produtos deste grupo (dentro do catálogo indicado). */
+  groupId: z.uuid().optional(),
   from: z.iso.date().optional(),
   to: z.iso.date().optional(),
   sortBy: z

@@ -8,6 +8,7 @@ export const keys = {
   settings: ['settings'] as const,
   filaments: ['filaments'] as const,
   costs: ['costs'] as const,
+  catalogs: ['catalogs'] as const,
   movements: (id: string) => ['filaments', id, 'movements'] as const,
   products: ['products'] as const,
   productList: (q: ProductListQuery) => ['products', 'list', q] as const,
@@ -27,6 +28,7 @@ export const usePrinters = () => useQuery({ queryKey: keys.printers, queryFn: ap
 export const useSalesSettings = () => useQuery({ queryKey: keys.settings, queryFn: api.settings.get });
 export const useFilaments = () => useQuery({ queryKey: keys.filaments, queryFn: api.filaments.list });
 export const useCosts = () => useQuery({ queryKey: keys.costs, queryFn: api.costs.list });
+export const useCatalogs = () => useQuery({ queryKey: keys.catalogs, queryFn: api.catalogs.list });
 export const useMovements = (id: string | null) =>
   useQuery({ queryKey: keys.movements(id ?? ''), queryFn: () => api.filaments.movements(id!), enabled: !!id });
 export const useProducts = (q: ProductListQuery) =>
@@ -51,7 +53,7 @@ export const useCalcHistory = (id: string | undefined) =>
 export function useInvalidateAll() {
   const qc = useQueryClient();
   return (refetchType: 'active' | 'none' = 'active') =>
-    Promise.all([keys.products, keys.filaments, keys.dashboard, keys.printers, ['catalog']].map((queryKey) => qc.invalidateQueries({ queryKey, refetchType })));
+    Promise.all([keys.products, keys.filaments, keys.dashboard, keys.printers, keys.catalogs, ['catalog']].map((queryKey) => qc.invalidateQueries({ queryKey, refetchType })));
 }
 
 /** Alterações de produtos que não mexem no stock (estado, preço). */

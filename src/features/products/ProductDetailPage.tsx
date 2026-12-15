@@ -13,7 +13,7 @@ import { ProductImage } from '../../components/ProductImage';
 import { PrintStatusMenu } from '../../components/status';
 import { useToast } from '../../components/toast';
 import { ErrorState, KeyValueRow, LoadingState, PageHeader, SectionCard } from '../../components/ui';
-import { useCalcHistory, useInvalidateAll, useProduct } from '../../hooks/queries';
+import { useCalcHistory, useCatalogs, useInvalidateAll, useProduct } from '../../hooks/queries';
 import { formatCents, formatDateTime, formatDuration, formatFactor, formatFilamentCount, formatGrams, formatNumber, formatPercent, formatPerHour, formatDimensions } from '../../lib/format';
 import { api, apiUrl, errorMessage } from '../../services/api';
 import { useDeleteProduct } from './useDeleteProduct';
@@ -25,6 +25,7 @@ export function ProductDetailPage() {
   const invalidate = useInvalidateAll();
   const { data: p, isLoading, error, refetch } = useProduct(id);
   const history = useCalcHistory(id);
+  const catalogs = useCatalogs();
   const [confirmRecalc, setConfirmRecalc] = useState(false);
   const { confirmDelete, dialog } = useDeleteProduct(() => navigate('/produtos', { replace: true }));
 
@@ -106,6 +107,27 @@ export function ProductDetailPage() {
                   {p.notes}
                 </Typography>
               </Box>
+            )}
+          </SectionCard>
+
+          <SectionCard title="Catálogos" subtitle="Catálogos e grupos em que o produto aparece.">
+            {(p.catalogs ?? []).length === 0 ? (
+              <Typography variant="body2" color="text.secondary">
+                Sem catálogo. Associe-o na página de edição do produto.
+              </Typography>
+            ) : (
+              (p.catalogs ?? []).map((ref, i) => {
+                const catalog = (catalogs.data ?? []).find((c) => c.id === ref.catalogId);
+                const group = catalog?.groups.find((g) => g.id === ref.groupId);
+                return (
+                  <KeyValueRow
+                    key={ref.catalogId}
+                    label={catalog?.name ?? 'Catálogo'}
+                    value={group?.name ?? '—'}
+                    last={i === (p.catalogs ?? []).length - 1}
+                  />
+                );
+              })
             )}
           </SectionCard>
 

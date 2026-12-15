@@ -135,10 +135,32 @@ export interface ProductCalculationDto {
   valuePerPrintHourCents: number | null;
 }
 
+export interface CatalogGroupDto {
+  id: string;
+  name: string;
+}
+
+export interface CatalogDto {
+  id: string;
+  name: string;
+  groups: CatalogGroupDto[];
+  productCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Catálogo a que o produto pertence, com o grupo escolhido dentro dele. */
+export interface ProductCatalogDto {
+  catalogId: string;
+  groupId: string;
+}
+
 export interface ProductDto extends ProductCalculationDto {
   id: string;
   name: string;
   isB2B: boolean;
+  /** Catálogos do produto (vazio = sem catálogo). Em cada um, o grupo é obrigatório. */
+  catalogs: ProductCatalogDto[];
   /** (Preço de venda praticado − custo total) / horas de impressão; null sem preço ou duração. */
   profitPerPrintHourCents: number | null;
   printer: { id: string; name: string };
@@ -165,6 +187,13 @@ export interface ProductDto extends ProductCalculationDto {
   calculationVersion: number;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface ProductCatalogGroupDto {
+  catalogId: string;
+  catalogName: string;
+  groupId: string;
+  groupName: string;
 }
 
 export interface ProductListDto {

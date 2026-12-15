@@ -40,20 +40,69 @@ test('exporta todos os produtos de todas as páginas com o filtro B2B escolhido'
   });
 });
 
-test('CSV segue o formato do catálogo e exporta o link da imagem', () => {
-  const csv = productsCsv([
-    { name: 'Produto', dimensions: null, actualSalePriceCents: 500, modelUrl: 'https://example.com/modelo', imageRef: 'https://example.com/imagem' },
-    { name: '=2+2', dimensions: null, actualSalePriceCents: 1250, modelUrl: null, imageRef: 'https://example.com/a;"b"' },
-  ]);
+test('CSV segue o formato do catálogo: linha `Grupo;;;` e produtos por baixo, com o link da imagem', () => {
+  const csv = productsCsv(
+    [
+      { name: 'Produto', dimensions: null, actualSalePriceCents: 500, modelUrl: 'https://example.com/modelo', imageRef: 'https://example.com/imagem' },
+      { name: '=2+2', dimensions: null, actualSalePriceCents: 1250, modelUrl: null, imageRef: 'https://example.com/a;"b"' },
+    ],
+    () => 'Arvores',
+  );
   assert.equal(
     csv,
     '\uFEFFNome;Tamanho (C × L × A);Preço de venda (€);URL da imagem\r\n' +
+      'Arvores;;;\r\n' +
       'Produto;;5;https://example.com/imagem\r\n' +
       `'=2+2;;12,5;"https://example.com/a;""b"""` +
       '\r\n',
   );
+  // Produtos juntos pelo grupo, cada grupo com a sua linha de título; sem grupo, uma secção por produto
+  const byGroup = productsCsv(
+    [
+      { name: 'Pinheiro', dimensions: null, actualSalePriceCents: 500, imageRef: null },
+      { name: 'Bola', dimensions: null, actualSalePriceCents: 300, imageRef: null },
+      { name: 'Estrela', dimensions: null, actualSalePriceCents: 200, imageRef: null },
+    ],
+    (p) => ({ Pinheiro: 'Arvores', Estrela: 'Arvores', Bola: 'Enfeites' })[p.name],
+  );
+  assert.equal(
+    byGroup,
+    '\uFEFFNome;Tamanho (C × L × A);Preço de venda (€);URL da imagem\r\n' +
+      'Arvores;;;\r\n' +
+      'Pinheiro;;5;\r\n' +
+      'Estrela;;2;\r\n' +
+      'Enfeites;;;\r\n' +
+      'Bola;;3;\r\n',
+  );
+  // Produto sem catálogo: o próprio nome abre a secção
+  const noGroups = productsCsv([{ name: 'Sozimho', dimensions: null, actualSalePriceCents: 100, imageRef: null }]);
+  assert.equal(
+    noGroups,
+    '\uFEFFNome;Tamanho (C × L × A);Preço de venda (€);URL da imagem\r\n' + 'Sozimho;;;\r\n' + 'Sozimho;;1;\r\n',
+  );
 });
 
+test('exporta só os produtos de um catálogo (ou grupo) e dá nome ao ficheiro', async () => {
+  const { exportFileName } = await vite.ssrLoadModule('/src/features/products/exportProducts.ts');
+  const queries = [];
+  const result = await loadProductsForExport(false, async (query) => {
+    queries.push(query);
+    return { items: [{ id: 'p1' }], total: 1 };
+  }, { catalogId: 'cat-1', groupId: 'grp-1' });
+  assert.deepEqual(result, [{ id: 'p1' }]);
+  assert.deepEqual(queries, [{ page: 1, pageSize: 200, sortBy: 'name', sortDir: 'asc', includeB2B: false, catalogId: 'cat-1', groupId: 'grp-1' }]);
+  // Sem catálogo: comportamento atual (todos os produtos)
+  queries.length = 0;
+  await loadProductsForExport(false, async (query) => {
+    queries.push(query);
+    return { items: [], total: 0 };
+  });
+  assert.equal('catalogId' in queries[0], false);
+  // O ficheiro tem sempre o mesmo nome (a organização vai lá dentro)
+  assert.equal(exportFileName(), 'produtos.csv');
+  assert.equal(exportFileName({ catalogName: 'Natal 2026' }), 'produtos.csv');
+  assert.equal(exportFileName({ catalogName: 'Natal', groupName: 'Decoração' }), 'produtos.csv');
+});
 test('interrompe a exportação se os produtos mudarem durante a paginação', async () => {
   await assert.rejects(
     loadProductsForExport(false, async ({ page }) => ({

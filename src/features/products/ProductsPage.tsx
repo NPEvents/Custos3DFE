@@ -1,4 +1,6 @@
 import AddRounded from '@mui/icons-material/AddRounded';
+import CategoryOutlined from '@mui/icons-material/CategoryOutlined';
+import ExpandMoreRounded from '@mui/icons-material/ExpandMoreRounded';
 import DeleteOutlineRounded from '@mui/icons-material/DeleteOutlineRounded';
 import FileDownloadOutlined from '@mui/icons-material/FileDownloadOutlined';
 import EditOutlined from '@mui/icons-material/EditOutlined';
@@ -34,7 +36,7 @@ import {
   useMediaQuery,
   useTheme,
 } from '@mui/material';
-import { PRINT_STATUS_LABELS, PRINT_STATUSES, type ProductDto, type ProductListQuery } from '../../contract';
+import { PRINT_STATUS_LABELS, PRINT_STATUSES, type CatalogDto, type ProductDto, type ProductListQuery } from '../../contract';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { SelectAllCheckbox, SelectCheckbox, useSelection } from '../../components/bulk';
@@ -43,10 +45,10 @@ import { ProductImage } from '../../components/ProductImage';
 import { PrintStatusMenu } from '../../components/status';
 import { useToast } from '../../components/toast';
 import { EmptyState, ErrorState, LoadingState, PageHeader } from '../../components/ui';
-import { usePrinters, useProducts } from '../../hooks/queries';
+import { useCatalogs, usePrinters, useProducts } from '../../hooks/queries';
 import { formatCents, formatDate, formatDimensions, formatDuration, formatGrams, formatFilamentCount } from '../../lib/format';
-import { errorMessage } from '../../services/api';
-import { loadProductsForExport, productsCsv } from './exportProducts';
+import { api, errorMessage } from '../../services/api';
+import { exportFileName, loadProductsForExport, productsCsv } from './exportProducts';
 import { ProductsBulkBar } from './ProductsBulkBar';
 import { useDeleteProduct } from './useDeleteProduct';
 
@@ -118,8 +120,10 @@ export function ProductsPage() {
   const navigate = useNavigate();
   const toast = useToast();
   const [exporting, setExporting] = useState(false);
+  const [exportMenu, setExportMenu] = useState<HTMLElement | null>(null);
   const isMobile = useMediaQuery(useTheme().breakpoints.down('md'));
   const printers = usePrinters();
+  const catalogs = useCatalogs();
 
   const query: ProductListQuery = useMemo(
     () => ({
@@ -127,6 +131,7 @@ export function ProductsPage() {
       includeB2B: params.get('b2b') === 'true',
       status: (params.get('estado') as ProductListQuery['status']) || undefined,
       printerId: params.get('impressora') || undefined,
+      catalogId: params.get('catalogo') || undefined,
       from: params.get('de') || undefined,
       to: params.get('ate') || undefined,
       sortBy: (params.get('ordem') as SortKey) || 'createdAt',
@@ -157,7 +162,7 @@ export function ProductsPage() {
   const { data, isLoading, isFetching, error, refetch } = useProducts(query);
   const { confirmDelete, dialog } = useDeleteProduct();
   const selection = useSelection((data?.items ?? []).map((p) => p.id));
-  const hasFilters = !!(query.search || query.status || query.printerId || query.from || query.to || query.includeB2B);
+  const hasFilters = !!(query.search || query.status || query.printerId || query.catalogId || query.from || query.to || query.includeB2B);
 
   const sortBy = (key: SortKey) => {
     const dir = query.sortBy === key && query.sortDir === 'asc' ? 'desc' : 'asc';
@@ -166,14 +171,25 @@ export function ProductsPage() {
 
   const askDelete = (p: ProductDto) => confirmDelete({ id: p.id, name: p.name });
 
-  const exportCsv = async () => {
+  const exportCsv = async (scope: { catalog?: CatalogDto; group?: { id: string; name: string } } = {}) => {
+    setExportMenu(null);
     setExporting(true);
     try {
-      const csv = productsCsv(await loadProductsForExport(query.includeB2B === true));
+      const products = await loadProductsForExport(query.includeB2B === true, api.products.list, { catalogId: scope.catalog?.id, groupId: scope.group?.id });
+      // Cada grupo (Arvores, Presépios…) abre uma linha de título `Grupo;;;` no CSV
+      const all = catalogs.data ?? [];
+      const csv = productsCsv(products, (p) => {
+        if (scope.group) return scope.group.name;
+        if (scope.catalog) return scope.catalog.groups.find((g) => g.id === p.catalogs.find((c) => c.catalogId === scope.catalog!.id)?.groupId)?.name ?? null;
+        // Todos os produtos: o grupo do primeiro catálogo do produto (pelo nome); sem catálogo, o nome do produto
+        const ref = [...(p.catalogs ?? [])].sort((a, b) => (all.find((c) => c.id === a.catalogId)?.name ?? '').localeCompare(all.find((c) => c.id === b.catalogId)?.name ?? '', 'pt'))[0];
+        const catalog = ref ? all.find((c) => c.id === ref.catalogId) : undefined;
+        return catalog?.groups.find((g) => g.id === ref?.groupId)?.name ?? null;
+      });
       const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
       const link = document.createElement('a');
       link.href = url;
-      link.download = 'produtos.csv';
+      link.download = exportFileName();
       link.click();
       URL.revokeObjectURL(url);
     } catch (e) {
@@ -196,9 +212,25 @@ export function ProductsPage() {
         subtitle="Regista impressões e acompanha os respetivos custos."
         actions={
           <>
-            <Button variant="outlined" startIcon={<FileDownloadOutlined />} onClick={exportCsv} disabled={exporting}>
+            <Button variant="outlined" startIcon={<FileDownloadOutlined />} endIcon={<ExpandMoreRounded />} onClick={(e) => setExportMenu(e.currentTarget)} disabled={exporting} aria-haspopup="menu">
               {exporting ? 'A exportar…' : 'Exportar CSV'}
             </Button>
+            <Menu anchorEl={exportMenu} open={!!exportMenu} onClose={() => setExportMenu(null)} anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }} transformOrigin={{ vertical: 'top', horizontal: 'right' }}>
+              <MenuItem onClick={() => exportCsv()}>
+                <FileDownloadOutlined fontSize="small" sx={{ mr: 1 }} /> Todos os produtos
+              </MenuItem>
+              {(catalogs.data ?? []).length > 0 && <Divider />}
+              {(catalogs.data ?? []).map((c) => [
+                <MenuItem key={c.id} onClick={() => exportCsv({ catalog: c })} disabled={c.productCount === 0}>
+                  <CategoryOutlined fontSize="small" sx={{ mr: 1 }} /> Catálogo: {c.name} ({c.productCount})
+                </MenuItem>,
+                ...c.groups.map((g) => (
+                  <MenuItem key={`${c.id}:${g.id}`} sx={{ pl: 5.5 }} onClick={() => exportCsv({ catalog: c, group: { id: g.id, name: g.name } })}>
+                    {c.name} → {g.name}
+                  </MenuItem>
+                )),
+              ])}
+            </Menu>
             <Button variant="contained" startIcon={<AddRounded />} component={Link} to="/produtos/novo">
               Adicionar produto
             </Button>
@@ -246,6 +278,17 @@ export function ProductsPage() {
               {(printers.data ?? []).map((p) => (
                 <MenuItem key={p.id} value={p.id}>
                   {p.name}
+                </MenuItem>
+              ))}
+            </TextField>
+          </Box>
+          <Box>
+            {filterLabel('Catálogo')}
+            <TextField select size="small" fullWidth value={query.catalogId ?? ''} onChange={(e) => setParam({ catalogo: e.target.value || undefined })} slotProps={{ select: { displayEmpty: true }, htmlInput: { 'aria-label': 'Filtrar por catálogo' } }}>
+              <MenuItem value="">Todos</MenuItem>
+              {(catalogs.data ?? []).map((c) => (
+                <MenuItem key={c.id} value={c.id}>
+                  {c.name}
                 </MenuItem>
               ))}
             </TextField>
