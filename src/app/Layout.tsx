@@ -1,3 +1,4 @@
+import CalculateOutlined from '@mui/icons-material/CalculateOutlined';
 import CategoryOutlined from '@mui/icons-material/CategoryOutlined';
 import ChevronLeftRounded from '@mui/icons-material/ChevronLeftRounded';
 import ChevronRightRounded from '@mui/icons-material/ChevronRightRounded';
@@ -45,6 +46,7 @@ const mainNav: NavItem[] = [
   { to: '/vendas', label: 'Vendas', icon: <PaidOutlined /> },
   { to: '/custos', label: 'Custos', icon: <ShoppingBasketOutlined /> },
   { to: '/catalogos', label: 'Catálogos', icon: <CategoryOutlined /> },
+  { to: '/calculadora', label: 'Calculadora', icon: <CalculateOutlined /> },
 ];
 const paramNav: NavItem[] = [
   { to: '/parametros/impressoras', label: 'Impressoras', icon: <PrintOutlined /> },
@@ -188,6 +190,8 @@ function useCrumbs(): Array<{ label: string; to?: string }> {
   }
   if (parts[0] === 'vendas') return [{ label: 'Vendas' }];
   if (parts[0] === 'custos' && parts.length === 1) return [{ label: 'Custos' }];
+  if (parts[0] === 'catalogos' && parts.length === 1) return [{ label: 'Catálogos' }];
+  if (parts[0] === 'calculadora' && parts.length === 1) return [{ label: 'Calculadora' }];
   if (parts[0] === 'parametros') {
     const names: Record<string, string> = { impressoras: 'Impressoras', filamentos: 'Filamentos', venda: 'Venda' };
     return [{ label: 'Parâmetros' }, { label: names[parts[1] ?? ''] ?? '' }];

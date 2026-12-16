@@ -57,9 +57,22 @@ interface Props {
 const round2 = (n: number) => Math.round(n * 100) / 100;
 const colorName = (s: FilamentDto | undefined) => s?.color || s?.name || '';
 
+/**
+ * Bobinas para escolher, pela ordem: primeiro as ativas com filamento (muito em primeiro, as vazias no
+ * fim), depois as concluídas (usam-se na mesma, mas não descontam filamento).
+ */
+export function orderSpoolOptions(options: FilamentDto[], availableOf: (id: string) => number): FilamentDto[] {
+  const rank = (s: FilamentDto) => (s.isActive ? (availableOf(s.id) > 0 ? 0 : 1) : 2);
+  return options
+    .map((s, i) => ({ s, i, r: rank(s), grams: availableOf(s.id) }))
+    .sort((a, b) => a.r - b.r || b.grams - a.grams || a.i - b.i)
+    .map((x) => x.s);
+}
+
 export function availableSpoolOptions(options: FilamentDto[], selectedId: string, taken: Set<string>, availableOf: (id: string) => number, includeEmptySpools = false) {
   // As concluídas ficam na lista: usam-se na mesma, mas não descontam filamento.
-  return options.filter((s) => !taken.has(s.id) && (s.id === selectedId || !s.isActive || availableOf(s.id) > 0 || includeEmptySpools));
+  const list = options.filter((s) => !taken.has(s.id) && (s.id === selectedId || !s.isActive || availableOf(s.id) > 0 || includeEmptySpools));
+  return orderSpoolOptions(list, availableOf);
 }
 
 /**

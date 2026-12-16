@@ -1,6 +1,7 @@
 import { Button } from '@mui/material';
 import { createBrowserRouter, Link, RouterProvider } from 'react-router-dom';
 import { EmptyState } from '../components/ui';
+import { CalculatorPage } from '../features/calculator/CalculatorPage';
 import { CatalogsPage } from '../features/catalogs/CatalogsPage';
 import { CostsPage } from '../features/costs/CostsPage';
 import { DashboardPage } from '../features/dashboard/DashboardPage';
@@ -51,6 +52,7 @@ const router = createBrowserRouter([
       { path: '/vendas', element: <SalesPage /> },
       { path: '/custos', element: <CostsPage /> },
       { path: '/catalogos', element: <CatalogsPage /> },
+      { path: '/calculadora', element: <CalculatorPage /> },
       { path: '/parametros/impressoras', element: <PrintersPage /> },
       { path: '/parametros/filamentos', element: <FilamentsPage /> },
       { path: '/parametros/venda', element: <SalesSettingsPage /> },

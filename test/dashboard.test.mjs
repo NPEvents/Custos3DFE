@@ -257,10 +257,17 @@ test('seletor de stock inclui bobinas ativas vazias e concluídas (que são reab
   const activeFull = { id: 'full', name: 'Bobina com filamento', colorHex: null, isActive: true, currentStockGrams: 100 };
   const options = [activeEmpty, inactiveEmpty, activeFull];
   const available = (id) => options.find((s) => s.id === id)?.currentStockGrams ?? 0;
-  assert.deepEqual(availableSpoolOptions(options, '', new Set(), available, true).map((s) => s.id), ['empty', 'inactive', 'full']);
-  assert.deepEqual(availableSpoolOptions(options, '', new Set(), available).map((s) => s.id), ['inactive', 'full']);
-  assert.deepEqual(availableSpoolOptions(options, '', new Set(['empty']), available, true).map((s) => s.id), ['inactive', 'full']);
-  assert.deepEqual(availableSpoolOptions(options, 'inactive', new Set(), available, true).map((s) => s.id), ['empty', 'inactive', 'full']);
+  // Ordem: ativas com filamento primeiro, ativas vazias depois, concluídas no fim
+  assert.deepEqual(availableSpoolOptions(options, '', new Set(), available, true).map((s) => s.id), ['full', 'empty', 'inactive']);
+  assert.deepEqual(availableSpoolOptions(options, '', new Set(), available).map((s) => s.id), ['full', 'inactive']);
+  assert.deepEqual(availableSpoolOptions(options, '', new Set(['empty']), available, true).map((s) => s.id), ['full', 'inactive']);
+  assert.deepEqual(availableSpoolOptions(options, 'inactive', new Set(), available, true).map((s) => s.id), ['full', 'empty', 'inactive']);
+  // Dentro das que têm filamento: mais gramas primeiro
+  const lots = { id: 'lots', name: 'Muita', colorHex: null, isActive: true, currentStockGrams: 500 };
+  const some = { id: 'some', name: 'Alguma', colorHex: null, isActive: true, currentStockGrams: 50 };
+  const all = [lots, activeEmpty, inactiveEmpty, some, activeFull];
+  const avail2 = (id) => all.find((s) => s.id === id)?.currentStockGrams ?? 0;
+  assert.deepEqual(availableSpoolOptions(all, '', new Set(), avail2, true).map((s) => s.id), ['lots', 'full', 'some', 'empty', 'inactive']);
 });
 
 test('stock aceita bobinas escolhidas sem filamento, mas não uma seleção incompleta', () => {
