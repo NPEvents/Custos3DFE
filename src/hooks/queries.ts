@@ -4,6 +4,8 @@ import { api } from '../services/api';
 
 export const keys = {
   dashboard: ['dashboard'] as const,
+  persons: ['persons'] as const,
+  person: (id: string) => ['persons', 'detail', id] as const,
   printers: ['printers'] as const,
   settings: ['settings'] as const,
   filaments: ['filaments'] as const,
@@ -24,6 +26,9 @@ export const keys = {
 };
 
 export const useDashboard = () => useQuery({ queryKey: keys.dashboard, queryFn: api.dashboard });
+export const usePersons = () => useQuery({ queryKey: keys.persons, queryFn: api.persons.list });
+export const usePerson = (id: string | undefined) =>
+  useQuery({ queryKey: keys.person(id ?? ''), queryFn: () => api.persons.get(id!), enabled: !!id });
 export const usePrinters = () => useQuery({ queryKey: keys.printers, queryFn: api.printers.list });
 export const useSalesSettings = () => useQuery({ queryKey: keys.settings, queryFn: api.settings.get });
 export const useFilaments = () => useQuery({ queryKey: keys.filaments, queryFn: api.filaments.list });
@@ -64,12 +69,18 @@ export function useInvalidateProducts() {
 
 export function useInvalidateFilaments() {
   const qc = useQueryClient();
-  return () => Promise.all([keys.filaments, keys.dashboard].map((queryKey) => qc.invalidateQueries({ queryKey })));
+  return () => Promise.all([keys.filaments, keys.dashboard, keys.persons].map((queryKey) => qc.invalidateQueries({ queryKey })));
 }
 
 export function useInvalidateCosts() {
   const qc = useQueryClient();
-  return () => Promise.all([keys.costs, keys.dashboard].map((queryKey) => qc.invalidateQueries({ queryKey })));
+  return () => Promise.all([keys.costs, keys.dashboard, keys.persons].map((queryKey) => qc.invalidateQueries({ queryKey })));
+}
+
+/** Pessoas, saldos e abates: invalida também o dashboard (que mostra os saldos). */
+export function useInvalidatePersons() {
+  const qc = useQueryClient();
+  return () => Promise.all([keys.persons, keys.dashboard].map((queryKey) => qc.invalidateQueries({ queryKey })));
 }
 
 /** Coloca na cache o produto devolvido pela API (detalhe e listas). */

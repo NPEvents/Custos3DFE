@@ -71,6 +71,72 @@ const grams = (label: string) =>
 export const idParamSchema = z.object({ id: z.uuid('Identificador inválido.') });
 
 // ---------------------------------------------------------------------------
+// Pessoas (quem paga as compras) e divisão de valores entre elas
+// ---------------------------------------------------------------------------
+
+/** Pessoa que pagou uma compra (ou uma parte dela). */
+export const personRefSchema = z.object({
+  personId: z.uuid('Pessoa inválida.'),
+  /** Parte do valor paga por esta pessoa (cêntimos inteiros). */
+  amountCents: money('O valor').refine((v) => v > 0, 'O valor tem de ser maior que zero.'),
+});
+export type PersonRef = z.infer<typeof personRefSchema>;
+
+/** Quanto pagou cada pessoa: lista de pessoas distintas com valores positivos (vazio = sem pessoa). */
+export const personSplitsSchema = z
+  .array(personRefSchema)
+  .max(20, 'Máximo de 20 pessoas.')
+  .refine((list) => new Set(list.map((p) => p.personId)).size === list.length, 'A mesma pessoa aparece duas vezes.')
+  .default([]);
+
+/**
+ * Eletricidade: quem paga e em quantas partes (peso). Ex.: Nelson 2 partes, Pedro 1 → 2/3 e 1/3.
+ * `amountCents` é o número de partes (inteiro ≥ 1); o custo real é calculado na produção.
+ */
+export const electricityShareSchema = z
+  .array(
+    z
+      .object({
+        personId: z.uuid('Pessoa inválida.'),
+        amountCents: z.number().int('As partes têm de ser um número inteiro.').min(1, 'Mínimo 1 parte.').max(1000, 'Máximo 1000 partes.').default(1),
+        /** Também aceita `parts` (número de partes). */
+        parts: z.number().int('As partes têm de ser um número inteiro.').min(1, 'Mínimo 1 parte.').max(1000, 'Máximo 1000 partes.').optional(),
+      })
+      .transform((v) => ({ personId: v.personId, amountCents: v.parts ?? v.amountCents }))
+      .refine((v) => v.amountCents >= 1, { message: 'Mínimo 1 parte.', path: ['amountCents'] }),
+  )
+  .max(20, 'Máximo de 20 pessoas.')
+  .refine((list) => new Set(list.map((p) => p.personId)).size === list.length, 'A mesma pessoa aparece duas vezes.')
+  .default([]);
+
+export const personInputSchema = z.object({
+  name: trimmed('O nome', 80),
+});
+export type PersonInput = z.input<typeof personInputSchema>;
+
+/** Abater dívida: uma pessoa paga a outra. */
+export const debtSettlementInputSchema = z
+  .object({
+    fromPersonId: z.uuid('Escolha quem paga.'),
+    toPersonId: z.uuid('Escolha quem recebe.'),
+    amountCents: money('O valor'),
+    notes: optionalText(500),
+  })
+  .refine((v) => v.amountCents > 0, { path: ['amountCents'], message: 'O valor tem de ser maior que zero.' })
+  .refine((v) => v.fromPersonId !== v.toPersonId, { path: ['toPersonId'], message: 'Escolha duas pessoas diferentes.' });
+export type DebtSettlementInput = z.input<typeof debtSettlementInputSchema>;
+
+/** Salário / valor recebido por uma pessoa (não é gasto; conta como saldo/dívida). */
+export const personIncomeInputSchema = z
+  .object({
+    personId: z.uuid('Escolha a pessoa.'),
+    amountCents: money('O valor'),
+    notes: optionalText(500),
+  })
+  .refine((v) => v.amountCents > 0, { path: ['amountCents'], message: 'O valor tem de ser maior que zero.' });
+export type PersonIncomeInput = z.input<typeof personIncomeInputSchema>;
+
+// ---------------------------------------------------------------------------
 // Impressoras
 // ---------------------------------------------------------------------------
 
@@ -89,6 +155,10 @@ export const printerInputSchema = z.object({
     .refine((v) => maxDecimals(v, 6), 'No máximo 6 casas decimais.'),
   bufferFactor: z.number().gt(0, 'O fator buffer tem de ser positivo.').max(100, 'Fator buffer demasiado elevado.'),
   isActive: z.boolean().default(true),
+  /** Quem pagou a compra da máquina (pode ser dividida por várias pessoas). */
+  paidBy: personSplitsSchema,
+  /** Quem paga a energia elétrica desta máquina e em quantas partes (peso) cada um. */
+  electricityPaidBy: electricityShareSchema,
 });
 export type PrinterInput = z.input<typeof printerInputSchema>;
 
@@ -130,6 +200,8 @@ const filamentBase = {
   efficiencyFactor: z.number().gt(0, 'O fator de eficiência tem de ser positivo.').max(10, 'Fator de eficiência demasiado elevado.'),
   lowStockThresholdGrams: grams('O aviso de stock baixo').pipe(z.number().min(0, 'O aviso de stock baixo não pode ser negativo.')).default(100),
   isActive: z.boolean().default(true),
+  /** Quem pagou a bobina (pode ser dividida por várias pessoas). */
+  paidBy: personSplitsSchema,
 };
 
 export const filamentCreateSchema = z.object({
@@ -172,6 +244,8 @@ export const costInputSchema = z.object({
   store: optionalText(200),
   /** Valor final pago pela quantidade toda. */
   totalCents: money('O valor final'),
+  /** Quem pagou a compra (pode ser dividida por várias pessoas). */
+  paidBy: personSplitsSchema,
 });
 export type CostInput = z.input<typeof costInputSchema>;
 

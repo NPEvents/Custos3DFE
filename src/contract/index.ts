@@ -5,4 +5,5 @@ export * from './extras.js';
 export * from './formulas.js';
 export * from './calculation.js';
 export * from './materials.js';
+export * from './persons.js';
 export type * from './dto.js';

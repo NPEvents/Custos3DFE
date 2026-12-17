@@ -4,6 +4,13 @@ import type { OrderCost, OrderItemExtra, ProductExtra } from './extras.js';
 import type { OrderItemFilament, ProductDimensions, ProductFilament, StockColor } from './materials.js';
 import type { ContactSource, MovementType, OrderKind, OrderStatus, PrintStatus, StockStatus } from './schemas.js';
 
+/** Pessoa que pagou uma compra (ou parte dela). */
+export interface PersonRefDto {
+  personId: string;
+  name: string;
+  amountCents: number;
+}
+
 export interface ApiErrorBody {
   error: {
     code: string;
@@ -27,6 +34,10 @@ export interface PrinterDto {
   machineCostPerHour: string;
   isActive: boolean;
   productCount: number;
+  /** Quem pagou a compra (preço + custo extra inicial). */
+  paidBy: PersonRefDto[];
+  /** Quem paga a eletricidade desta máquina. */
+  electricityPaidBy: PersonRefDto[];
   createdAt: string;
   updatedAt: string;
 }
@@ -57,6 +68,8 @@ export interface FilamentDto {
   isActive: boolean;
   /** Ainda por usar (só tem o stock inicial): pode ser eliminada. As usadas ficam para o histórico. */
   unused: boolean;
+  /** Quem pagou a bobina (preço por kg × peso inicial). */
+  paidBy: PersonRefDto[];
   createdAt: string;
   updatedAt: string;
 }
@@ -97,6 +110,8 @@ export interface CostDto {
   liquidatedAt: string | null;
   /** active: ainda há unidades · exhausted: gastas nas encomendas · liquidated: marcado à mão. */
   status: CostStatus;
+  /** Quem pagou (valor final da compra). */
+  paidBy: PersonRefDto[];
   createdAt: string;
   updatedAt: string;
 }
@@ -243,6 +258,77 @@ export interface DashboardSummaryDto {
   recentProducts: ProductDto[];
   spools: FilamentDto[];
   stockAlerts: FilamentDto[];
+  /** Valores pagos por cada pessoa (compras + eletricidade) e o que já abateu. */
+  persons: PersonSummaryDto[];
+  /** Últimos abates de dívida (para a lista do dashboard). */
+  recentSettlements: DebtSettlementDto[];
+}
+
+/** Resumo de uma pessoa: quanto pagou, quanto já abateu e quanto ainda lhe devem. */
+export interface PersonSummaryDto {
+  id: string;
+  name: string;
+  /** Total pago por esta pessoa (custos, filamentos, máquinas, eletricidade). */
+  paidTotalCents: number;
+  /** Abates que esta pessoa fez a outras (devolveu dinheiro a quem tinha pago por ela). */
+  paidToOthersCents: number;
+  /** Abates recebidos (outros devolveram-lhe parte do que pagou). */
+  receivedCents: number;
+  /** Quanto ainda tem a receber: saldo positivo (0 se deve). */
+  receivableCents: number;
+  /** Quanto deve: saldo negativo em valor positivo (0 se tem a receber). */
+  payableCents: number;
+  /** Saldo = pago + abates feitos − abates recebidos (o que gastou do próprio bolso). Positivo = tem a receber; negativo = deve. */
+  balanceCents: number;
+  /** Valores pagos por categoria. */
+  byCategory: { costsCents: number; filamentsCents: number; printersCents: number; electricityCents: number };
+}
+
+export type PaymentCategory = 'costs' | 'filaments' | 'printers' | 'electricity';
+
+/** Um pagamento feito por uma pessoa (linha do detalhe/histórico). */
+export interface PersonPaymentDto {
+  id: string;
+  category: PaymentCategory;
+  /** Descrição do item (nome do custo/bobina/impressora, ou «Eletricidade — nome»). */
+  label: string;
+  amountCents: number;
+  /** Quantas pessoas dividiram este valor (1 = só esta). */
+  splitCount: number;
+  /** Valor total do item dividido por várias pessoas (0 se for só esta). */
+  totalItemCents: number;
+  /** Encomenda/produto associado à eletricidade, se existir. */
+  reference?: string | null;
+  /** Outras pessoas que dividiram o valor. */
+  sharedWith: Array<{ personId: string; name: string; amountCents: number }>;
+  createdAt: string;
+  /** Id da origem (custo/bobina/impressora/energia), para ligação. */
+  sourceId?: string | null;
+}
+
+/** Abate de dívida (uma pessoa paga à outra). */
+export interface DebtSettlementDto {
+  id: string;
+  fromPersonId: string;
+  fromName: string;
+  toPersonId: string;
+  toName: string;
+  amountCents: number;
+  notes: string | null;
+  createdAt: string;
+}
+
+export interface PersonDetailDto {
+  person: PersonSummaryDto;
+  payments: PersonPaymentDto[];
+  /** Abates em que esta pessoa participou (pagou ou recebeu). */
+  settlements: DebtSettlementDto[];
+}
+
+export interface PersonsListDto {
+  persons: PersonSummaryDto[];
+  totalPaidCents: number;
+  totalSettledCents: number;
 }
 
 export interface TopProductDto {

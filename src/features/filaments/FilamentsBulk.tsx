@@ -15,9 +15,10 @@ import { DecimalField, FormField } from '../../components/ui';
 import { catalogSpoolName, filamentBulkCreateSchema, filamentBulkUpdateSchema, findCatalogColor, stockMovementInputSchema, type FilamentBulkChanges, type FilamentDto } from '../../contract';
 import { useInvalidateFilaments } from '../../hooks/queries';
 import { numOrNaN, validate, type FieldErrors } from '../../lib/forms';
-import { decimalOr, eurosTextToCents, parseDecimal } from '../../lib/format';
+import { decimalOr, eurosTextToCents, formatNumber, parseDecimal } from '../../lib/format';
 import { api, errorMessage } from '../../services/api';
 import { tokens } from '../../theme/theme';
+import { PersonSplitField, divideEquallyCents, type SplitDraft } from '../../components/PersonSplitField';
 import { DialogShell, movementOptions } from './FilamentDialogs';
 
 const count = (n: number) => (n === 1 ? '1 bobina' : `${n} bobinas`);
@@ -65,6 +66,7 @@ export function FilamentPurchaseDialog({ open, onClose }: { open: boolean; onClo
   const blank = { price: '', factor: '', weight: '', threshold: '' };
   const [f, setF] = useState(blank);
   const [lines, setLines] = useState<Line[]>([newLine()]);
+  const [paidBy, setPaidBy] = useState<SplitDraft[]>([]);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [picking, setPicking] = useState<Picking | null>(null);
   const toast = useToast();
@@ -74,12 +76,27 @@ export function FilamentPurchaseDialog({ open, onClose }: { open: boolean; onClo
     if (!open) return;
     setF(blank);
     setLines([newLine()]);
+    setPaidBy([]);
     setErrors({});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
   const qty = (l: Line) => decimalOr(l.quantity, 1);
   const total = lines.reduce((s, l) => s + (qty(l) || 0), 0);
+  // Valor de cada bobina (preço por kg × peso) e o total de todas as bobinas desta compra
+  const weightGrams = decimalOr(f.weight, 1000);
+  const priceCents = eurosTextToCents(f.price);
+  const spoolCents = priceCents !== null && Number.isFinite(priceCents) && priceCents >= 0 && weightGrams > 0 ? Math.round((priceCents * weightGrams) / 1000) : null;
+  const totalCents = spoolCents !== null ? spoolCents * Math.max(1, Math.round(total)) : null;
+  // Os valores são guardados por bobina: o total da compra é dividido pelas pessoas e repartido por cada bobina.
+  const perSpool = (amount: number) => (total > 0 ? Math.round(amount / Math.max(1, Math.round(total))) : amount);
+  const setPrice = (value: string) => {
+    setF((s) => ({ ...s, price: value }));
+    const cents = eurosTextToCents(value);
+    if (cents !== null && Number.isFinite(cents) && cents >= 0 && weightGrams > 0 && paidBy.length > 0 && total > 0) {
+      setPaidBy(divideEquallyCents(Math.round((cents * weightGrams) / 1000) * Math.round(total), paidBy.map((p) => p.personId)));
+    }
+  };
   const patch = (key: number, p: Partial<Line>) => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...p } : l)));
   const picked = lines.find((l) => l.key === picking?.key);
   /** Uma linha nova abre no tipo da última cor escolhida. */
@@ -106,9 +123,18 @@ export function FilamentPurchaseDialog({ open, onClose }: { open: boolean; onClo
         initialWeightGrams: decimalOr(f.weight, 1000),
         lowStockThresholdGrams: decimalOr(f.threshold, 100),
         quantity: qty(l),
+        paidBy: paidBy.filter((p) => p.amountCents > 0).map((p) => ({ personId: p.personId, amountCents: perSpool(p.amountCents) })),
       })),
     };
     const r = filamentBulkCreateSchema.safeParse(body);
+    // A soma por bobina tem de ser o valor da bobina (quando se dividiu pelo total, cada linha reparte-o)
+    if (r.success && spoolCents !== null && total > 0) {
+      const perLine = body.items[0]!.paidBy.reduce((sum, p) => sum + p.amountCents, 0);
+      if (body.items[0]!.paidBy.length > 0 && perLine !== spoolCents) {
+        setErrors({ paidBy: 'A soma dos valores por pessoa tem de ser igual ao valor de cada bobina.' });
+        return;
+      }
+    }
     const errs: FieldErrors = {};
     // Os campos comuns repetem-se em todas as linhas: basta mostrar o primeiro erro de cada.
     for (const i of r.error?.issues ?? []) {
@@ -149,11 +175,23 @@ export function FilamentPurchaseDialog({ open, onClose }: { open: boolean; onClo
     >
       <Stack spacing={3}>
         <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' } }}>
-          <DecimalField label="Preço por kg (€)" placeholder="Ex.: 18,00" {...field('price', 'pricePerKgCents')} helperText={errors.pricePerKgCents ?? 'Obrigatório.'} />
+          <DecimalField label="Preço por kg (€)" placeholder="Ex.: 18,00" {...field('price', 'pricePerKgCents')} onChange={(e) => setPrice(e.target.value)} helperText={errors.pricePerKgCents ?? 'Obrigatório.'} />
           <DecimalField label="Peso por bobina (g)" placeholder="1000" {...field('weight', 'initialWeightGrams')} />
           <DecimalField label="Fator de eficiência" placeholder="1,1" {...field('factor', 'efficiencyFactor')} />
           <DecimalField label="Aviso stock baixo (g)" placeholder="100" {...field('threshold', 'lowStockThresholdGrams')} />
         </Box>
+        <PersonSplitField
+          label={`Quem pagou ${total > 1 ? `(${Math.round(total)} bobinas)` : 'a bobina'}`}
+          totalCents={totalCents}
+          splits={paidBy}
+          onChange={setPaidBy}
+          error={errors.paidBy}
+          hint={
+            totalCents !== null
+              ? `Valor total da compra: ${formatNumber(totalCents / 100, 2, 2)} € (preço por kg × peso × quantidade de bobinas). Cada bobina fica com a sua parte.`
+              : 'Preencha o preço por kg para o valor ser dividido automaticamente.'
+          }
+        />
 
         <Box>
           <Typography variant="body2" sx={{ fontWeight: 600, mb: 1 }}>

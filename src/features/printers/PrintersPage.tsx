@@ -13,6 +13,8 @@ import { formatCents, formatFactor, formatNumber, formatPerHour } from '../../li
 import { api, errorMessage } from '../../services/api';
 import { tokens } from '../../theme/theme';
 import { PrinterDialog } from './PrinterDialog';
+import { PaidByCell } from '../../components/PaidByCell';
+import type { SplitDraft } from '../../components/PersonSplitField';
 
 function Spec({ label, value }: { label: string; value: string }) {
   return (
@@ -34,10 +36,29 @@ function PrinterCard({ p, onEdit }: { p: PrinterDto; onEdit: () => void }) {
     mutationFn: () => api.printers.setActive(p.id, !p.isActive),
     onSuccess: (r) => {
       qc.invalidateQueries({ queryKey: keys.printers });
+      qc.invalidateQueries({ queryKey: keys.dashboard });
       toast.success(r.isActive ? 'Impressora ativada.' : 'Impressora desativada.');
     },
     onError: (e) => toast.error(errorMessage(e)),
   });
+  const savePaidBy = async (printer: PrinterDto, patch: { paidBy?: SplitDraft[]; electricityPaidBy?: SplitDraft[] }) => {
+    await api.printers.update(printer.id, {
+      name: printer.name,
+      purchasePriceCents: printer.purchasePriceCents,
+      initialExtraCostCents: printer.initialExtraCostCents,
+      lifespanYears: printer.lifespanYears,
+      uptimePercent: printer.uptimePercent,
+      annualMaintenanceCents: printer.annualMaintenanceCents,
+      powerWatts: printer.powerWatts,
+      electricityPricePerKwh: printer.electricityPricePerKwh,
+      bufferFactor: printer.bufferFactor,
+      isActive: printer.isActive,
+      paidBy: patch.paidBy ?? printer.paidBy.map((x) => ({ personId: x.personId, amountCents: x.amountCents })),
+      electricityPaidBy: patch.electricityPaidBy ?? printer.electricityPaidBy.map((x) => ({ personId: x.personId, amountCents: x.amountCents })),
+    });
+    toast.success('Quem pagou atualizado.');
+    await Promise.all([qc.invalidateQueries({ queryKey: keys.printers }), qc.invalidateQueries({ queryKey: keys.dashboard }), qc.invalidateQueries({ queryKey: keys.persons })]);
+  };
   return (
     <Card sx={{ p: 2.5, opacity: p.isActive ? 1 : 0.7 }}>
       <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
@@ -84,6 +105,25 @@ function PrinterCard({ p, onEdit }: { p: PrinterDto; onEdit: () => void }) {
         <Spec label="Eletricidade" value={`${formatNumber(p.electricityPricePerKwh, 2, 4)} €/kWh`} />
         <Spec label="Extra inicial" value={formatCents(p.initialExtraCostCents)} />
         <Spec label="Buffer" value={formatFactor(p.bufferFactor)} />
+      </Box>
+      <Box sx={{ mt: 1.5, pt: 1.5, borderTop: `1px solid ${tokens.border}` }}>
+        <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', gap: 1 }}>
+          <Typography variant="body2" color="text.secondary" sx={{ flexShrink: 0 }}>
+            Pago por
+          </Typography>
+          <PaidByCell
+            paidBy={p.paidBy}
+            totalCents={p.purchasePriceCents + p.initialExtraCostCents}
+            label={p.name}
+            save={(splits) => savePaidBy(p, { paidBy: splits })}
+          />
+        </Stack>
+        <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', gap: 1 }}>
+          <Typography variant="body2" color="text.secondary" sx={{ flexShrink: 0 }}>
+            Eletricidade
+          </Typography>
+          <PaidByCell paidBy={p.electricityPaidBy} mode="share" totalCents={null} label={`eletricidade de ${p.name}`} save={(splits) => savePaidBy(p, { electricityPaidBy: splits.map((s) => ({ personId: s.personId, amountCents: Math.max(1, s.amountCents) })) })} />
+        </Stack>
       </Box>
     </Card>
   );

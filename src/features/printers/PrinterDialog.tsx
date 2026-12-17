@@ -3,6 +3,7 @@ import { Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, FormCon
 import { computeMachineCostPerHour, printerInputSchema, printerParamsFromInput, type PrinterDto } from '../../contract';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
+import { PersonSplitField, divideEquallyCents, draftFromRefs, splitsSum, type SplitDraft } from '../../components/PersonSplitField';
 import { useToast } from '../../components/toast';
 import { DecimalField, FormField } from '../../components/ui';
 import { keys } from '../../hooks/queries';
@@ -70,6 +71,8 @@ function toPayload(f: Form) {
 
 export function PrinterDialog({ open, printer, onClose }: { open: boolean; printer: PrinterDto | null; onClose: () => void }) {
   const [form, setForm] = useState<Form>(empty);
+  const [paidBy, setPaidBy] = useState<SplitDraft[]>([]);
+  const [electricityPaidBy, setElectricityPaidBy] = useState<SplitDraft[]>([]);
   const [errors, setErrors] = useState<FieldErrors>({});
   const toast = useToast();
   const qc = useQueryClient();
@@ -78,9 +81,24 @@ export function PrinterDialog({ open, printer, onClose }: { open: boolean; print
   useEffect(() => {
     if (open) {
       setForm(printer ? fromDto(printer) : empty);
+      setPaidBy(printer ? draftFromRefs(printer.paidBy) : []);
+      setElectricityPaidBy(printer ? draftFromRefs(printer.electricityPaidBy) : []);
       setErrors({});
     }
   }, [open, printer]);
+
+  // Valor da compra da máquina (preço + extras iniciais) e quantas pessoas a dividem
+  const purchaseCents = (() => {
+    const price = eurosTextToCents(form.purchasePrice);
+    const extra = centsOr(form.initialExtraCost, DEFAULTS.initialExtraCostCents);
+    return price !== null && Number.isFinite(price) && Number.isFinite(extra) ? price + extra : null;
+  })();
+  const setPurchasePrice = (value: string) => {
+    setForm((f) => ({ ...f, purchasePrice: value }));
+    const price = eurosTextToCents(value);
+    const extra = centsOr(form.initialExtraCost, DEFAULTS.initialExtraCostCents);
+    if (price !== null && Number.isFinite(price) && Number.isFinite(extra) && paidBy.length > 0) setPaidBy(divideEquallyCents(price + extra, paidBy.map((p) => p.personId)));
+  };
 
   // Pré-visualização do custo/hora calculada aqui, com as fórmulas do backend (sem pedidos à API).
   const preview = useMemo(() => {
@@ -90,9 +108,11 @@ export function PrinterDialog({ open, printer, onClose }: { open: boolean; print
   }, [form, open]);
 
   const mutation = useMutation({
-    mutationFn: (payload: ReturnType<typeof toPayload>) => (printer ? api.printers.update(printer.id, payload) : api.printers.create(payload)),
+    mutationFn: (payload: ReturnType<typeof toPayload> & { paidBy: SplitDraft[]; electricityPaidBy: SplitDraft[] }) => (printer ? api.printers.update(printer.id, payload) : api.printers.create(payload)),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: keys.printers });
+      qc.invalidateQueries({ queryKey: keys.dashboard });
+      qc.invalidateQueries({ queryKey: keys.persons });
       toast.success(printer ? 'Impressora atualizada.' : 'Impressora criada.');
       onClose();
     },
@@ -104,8 +124,9 @@ export function PrinterDialog({ open, printer, onClose }: { open: boolean; print
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    const payload = toPayload(form);
+    const payload = { ...toPayload(form), paidBy, electricityPaidBy };
     const { errors: errs } = validate(printerInputSchema, payload);
+    if (purchaseCents !== null && paidBy.length > 0 && splitsSum(paidBy) !== purchaseCents) errs.paidBy = 'A soma dos valores por pessoa tem de ser igual ao valor da máquina.';
     setErrors(errs);
     if (Object.keys(errs).length === 0) mutation.mutate(payload);
   };
@@ -139,7 +160,7 @@ export function PrinterDialog({ open, printer, onClose }: { open: boolean; print
           <Stack spacing={2.5}>
             <FormField label="Nome" placeholder="Ex.: Bambu Lab P1S" autoFocus {...field('name')} />
             <Box sx={{ display: 'grid', gap: 2.5, gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' } }}>
-              <DecimalField label="Preço da impressora (€)" placeholder="400" {...field('purchasePrice', 'purchasePriceCents')} />
+              <DecimalField label="Preço da impressora (€)" placeholder="400" {...field('purchasePrice', 'purchasePriceCents')} onChange={(e) => setPurchasePrice(e.target.value)} />
               <DecimalField label="Custo extra inicial (€)" placeholder="0" {...helper('initialExtraCost', 'initialExtraCostCents', 'Mods, hotend, acessórios')} />
               <DecimalField label="Vida útil (anos)" placeholder="3" {...field('lifespanYears')} />
               <DecimalField label="Uptime anual (%)" placeholder="15" {...helper('uptimePercent', 'uptimePercent', 'Percentagem de tempo em produção, ex.: 15')} />
@@ -148,6 +169,23 @@ export function PrinterDialog({ open, printer, onClose }: { open: boolean; print
               <DecimalField label="Preço eletricidade (€/kWh)" placeholder="0,16" {...field('electricityPricePerKwh')} />
               <DecimalField label="Fator buffer (paragens)" placeholder="1,3" {...helper('bufferFactor', 'bufferFactor', 'Multiplicador para paragens, ex.: 1,3')} />
             </Box>
+            <PersonSplitField
+              label="Quem pagou a máquina"
+              totalCents={purchaseCents}
+              splits={paidBy}
+              onChange={setPaidBy}
+              error={errors.paidBy}
+              hint="Preço da impressora + custo extra inicial. Escolha uma ou várias pessoas e divida por elas."
+            />
+            <PersonSplitField
+              label="Quem paga a eletricidade desta máquina"
+              mode="share"
+              totalCents={null}
+              splits={electricityPaidBy}
+              onChange={setElectricityPaidBy}
+              error={errors.electricityPaidBy}
+              hint="Escolha uma ou várias pessoas e em quantas partes cada uma paga (ex.: 2 partes + 1 parte = 2/3 e 1/3). A eletricidade estimada de cada produção é repartida por essas partes."
+            />
             <Stack
               direction="row"
               sx={{ alignItems: 'center', justifyContent: 'space-between', p: 2.25, borderRadius: 3, border: `1px solid ${tokens.border}`, bgcolor: tokens.surfaceMuted }}

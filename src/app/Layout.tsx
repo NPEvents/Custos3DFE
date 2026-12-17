@@ -8,6 +8,7 @@ import LayersOutlined from '@mui/icons-material/LayersOutlined';
 import MenuRounded from '@mui/icons-material/MenuRounded';
 import PercentRounded from '@mui/icons-material/PercentRounded';
 import PaidOutlined from '@mui/icons-material/PaidOutlined';
+import PeopleAltOutlined from '@mui/icons-material/PeopleAltOutlined';
 import PrintOutlined from '@mui/icons-material/PrintOutlined';
 import ReceiptLongOutlined from '@mui/icons-material/ReceiptLongOutlined';
 import RefreshRounded from '@mui/icons-material/RefreshRounded';
@@ -52,6 +53,7 @@ const paramNav: NavItem[] = [
   { to: '/parametros/impressoras', label: 'Impressoras', icon: <PrintOutlined /> },
   { to: '/parametros/filamentos', label: 'Filamentos', icon: <LayersOutlined /> },
   { to: '/parametros/venda', label: 'Venda', icon: <PercentRounded /> },
+  { to: '/parametros/pessoas', label: 'Pessoas', icon: <PeopleAltOutlined /> },
 ];
 
 export function LogoMark({ size = 44 }: { size?: number }) {
@@ -193,7 +195,8 @@ function useCrumbs(): Array<{ label: string; to?: string }> {
   if (parts[0] === 'catalogos' && parts.length === 1) return [{ label: 'Catálogos' }];
   if (parts[0] === 'calculadora' && parts.length === 1) return [{ label: 'Calculadora' }];
   if (parts[0] === 'parametros') {
-    const names: Record<string, string> = { impressoras: 'Impressoras', filamentos: 'Filamentos', venda: 'Venda' };
+    const names: Record<string, string> = { impressoras: 'Impressoras', filamentos: 'Filamentos', venda: 'Venda', pessoas: 'Pessoas' };
+    if (parts[1] === 'pessoas' && parts.length > 2) return [{ label: 'Parâmetros' }, { label: 'Pessoas', to: '/parametros/pessoas' }, { label: 'Detalhe' }];
     return [{ label: 'Parâmetros' }, { label: names[parts[1] ?? ''] ?? '' }];
   }
   return [{ label: 'Página não encontrada' }];

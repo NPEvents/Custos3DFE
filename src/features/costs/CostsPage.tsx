@@ -15,7 +15,11 @@ import { Pill, StatTile } from '../../components/status';
 import { useToast } from '../../components/toast';
 import { DecimalField, EmptyState, ErrorState, FormField, LoadingState, PageHeader } from '../../components/ui';
 import { costInputSchema, unitCostCents, type CostDto, type CostStatus } from '../../contract';
-import { useCosts, useInvalidateCosts } from '../../hooks/queries';
+import { PersonSplitField, divideEquallyCents, draftFromRefs, splitsSum, type SplitDraft } from '../../components/PersonSplitField';
+import { PaidByCell } from '../../components/PaidByCell';
+import { useQueryClient } from '@tanstack/react-query';
+import { keys } from '../../hooks/queries';
+import { useCosts, useInvalidateCosts, usePersons } from '../../hooks/queries';
 import { apiFieldErrors, numOrNaN, validate, type FieldErrors } from '../../lib/forms';
 import { centsToInputText, eurosTextToCents, formatCents, formatNumber, formatUnitCost, matchesSearch, parseDecimal, toInputText } from '../../lib/format';
 import { api, errorMessage } from '../../services/api';
@@ -23,6 +27,18 @@ import { tokens } from '../../theme/theme';
 import { DialogShell } from '../filaments/FilamentDialogs';
 
 const blank = { name: '', quantity: '', store: '', total: '' };
+
+function PaidByLabel({ paidBy }: { paidBy: CostDto['paidBy'] }) {
+  if (paidBy.length === 0) return <span>—</span>;
+  if (paidBy.length === 1) return <span>{paidBy[0]!.name}</span>;
+  return (
+    <Tooltip title={paidBy.map((p) => `${p.name}: ${formatCents(p.amountCents)}`).join(' · ')}>
+      <span>
+        {paidBy.map((p) => `${p.name} ${formatCents(p.amountCents)}`).join(' + ')}
+      </span>
+    </Tooltip>
+  );
+}
 
 const STATUS: Record<CostStatus, { label: string; bg: string; fg: string; border: string }> = {
   active: { label: 'Ativo', bg: tokens.successSoft, fg: tokens.success, border: '#b7e4cf' },
@@ -32,6 +48,7 @@ const STATUS: Record<CostStatus, { label: string; bg: string; fg: string; border
 
 function CostDialog({ open, cost, onClose }: { open: boolean; cost: CostDto | null; onClose: () => void }) {
   const [f, setF] = useState(blank);
+  const [paidBy, setPaidBy] = useState<SplitDraft[]>([]);
   const [errors, setErrors] = useState<FieldErrors>({});
   const toast = useToast();
   const refresh = useInvalidateCosts();
@@ -40,6 +57,7 @@ function CostDialog({ open, cost, onClose }: { open: boolean; cost: CostDto | nu
     if (!open) return;
     setErrors({});
     setF(cost ? { name: cost.name, quantity: toInputText(cost.quantity), store: cost.store ?? '', total: centsToInputText(cost.totalCents) } : blank);
+    setPaidBy(cost ? draftFromRefs(cost.paidBy) : []);
   }, [open, cost]);
 
   const payload = () => ({
@@ -47,9 +65,17 @@ function CostDialog({ open, cost, onClose }: { open: boolean; cost: CostDto | nu
     quantity: numOrNaN(parseDecimal(f.quantity)),
     store: f.store || null,
     totalCents: numOrNaN(eurosTextToCents(f.total)),
+    paidBy,
   });
   const { quantity, totalCents } = payload();
   const unit = quantity > 0 && totalCents >= 0 ? unitCostCents(totalCents, quantity) : null;
+
+  // Ao mudar o total, quem já está escolhido volta a dividir por igual (mantém a soma certa)
+  const setTotal = (value: string) => {
+    setF((s) => ({ ...s, total: value }));
+    const cents = eurosTextToCents(value);
+    if (cents !== null && Number.isFinite(cents) && cents >= 0 && paidBy.length > 0) setPaidBy(divideEquallyCents(cents, paidBy.map((p) => p.personId)));
+  };
 
   const mutation = useMutation({
     mutationFn: (b: ReturnType<typeof payload>) => (cost ? api.costs.update(cost.id, b) : api.costs.create(b)),
@@ -70,6 +96,7 @@ function CostDialog({ open, cost, onClose }: { open: boolean; cost: CostDto | nu
     const { errors: errs } = validate(costInputSchema, b);
     if (Number.isNaN(b.quantity)) errs.quantity = 'Indique a quantidade comprada.';
     if (Number.isNaN(b.totalCents)) errs.totalCents = 'Indique o valor final.';
+    if (!Number.isNaN(b.totalCents) && b.paidBy.length > 0 && splitsSum(b.paidBy) !== b.totalCents) errs.paidBy = 'A soma dos valores por pessoa tem de ser igual ao valor final.';
     setErrors(errs);
     if (Object.keys(errs).length === 0) mutation.mutate(b);
   };
@@ -106,7 +133,7 @@ function CostDialog({ open, cost, onClose }: { open: boolean; cost: CostDto | nu
         <FormField label="Onde foi comprado (opcional)" placeholder="Ex.: Amazon, loja do bairro…" {...field('store')} />
         <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr 1fr' } }}>
           <DecimalField label="Quantidade" placeholder="0" {...field('quantity')} />
-          <DecimalField label="Valor final (€)" placeholder="0,00" {...field('total', 'totalCents')} />
+          <DecimalField label="Valor final (€)" placeholder="0,00" {...field('total', 'totalCents')} onChange={(e) => setTotal(e.target.value)} />
           <Box>
             <Typography component="div" variant="body2" sx={{ fontWeight: 500, mb: 0.75 }}>
               Preço por unidade
@@ -121,6 +148,14 @@ function CostDialog({ open, cost, onClose }: { open: boolean; cost: CostDto | nu
             </Box>
           </Box>
         </Box>
+        <PersonSplitField
+          label="Quem pagou"
+          totalCents={totalCents >= 0 ? totalCents : null}
+          splits={paidBy}
+          onChange={setPaidBy}
+          error={errors.paidBy}
+          hint="Escolha uma ou várias pessoas e divida o valor por elas."
+        />
       </Stack>
     </DialogShell>
   );
@@ -128,6 +163,7 @@ function CostDialog({ open, cost, onClose }: { open: boolean; cost: CostDto | nu
 
 export function CostsPage() {
   const { data, isLoading, error, refetch } = useCosts();
+  const { data: persons } = usePersons();
   const [search, setSearch] = useState('');
   const [editing, setEditing] = useState<{ open: boolean; cost: CostDto | null }>({ open: false, cost: null });
   const [removing, setRemoving] = useState<CostDto | null>(null);
@@ -143,6 +179,14 @@ export function CostsPage() {
     },
     onError: (e) => toast.error(errorMessage(e)),
   });
+  const qc = useQueryClient();
+  // Troca rápida de quem pagou a partir da listagem (mantém o resto do custo)
+  const savePaidBy = async (c: CostDto, splits: SplitDraft[]) => {
+    await api.costs.update(c.id, { name: c.name, quantity: c.quantity, store: c.store ?? null, totalCents: c.totalCents, paidBy: splits });
+    toast.success(`«${c.name}»: pagou ${splits.length === 0 ? 'ninguém' : splits.map((s) => `${names.get(s.personId) ?? '—'}`).join(' + ')}.`.replace(/\s+$/, ''));
+    await Promise.all([qc.invalidateQueries({ queryKey: keys.costs }), qc.invalidateQueries({ queryKey: keys.dashboard }), qc.invalidateQueries({ queryKey: keys.persons })]);
+  };
+  const names = new Map((persons ?? []).map((p) => [p.id, p.name]));
   const liquidate = useMutation({
     mutationFn: ({ id, liquidated }: { id: string; liquidated: boolean }) => api.costs.setLiquidated(id, liquidated),
     onSuccess: async (c) => {
@@ -243,6 +287,7 @@ export function CostsPage() {
                     <TableCell align="right">Usado</TableCell>
                     <TableCell align="right">Restante</TableCell>
                     <TableCell align="right">Valor final</TableCell>
+                    <TableCell>Pago por</TableCell>
                     <TableCell align="right">Preço por unidade</TableCell>
                     <TableCell>Estado</TableCell>
                     <TableCell sx={{ width: 140 }} />
@@ -264,6 +309,9 @@ export function CostsPage() {
                       </TableCell>
                       <TableCell align="right" className="tabular">
                         {formatCents(c.totalCents)}
+                      </TableCell>
+                      <TableCell sx={{ maxWidth: 240 }}>
+                        <PaidByCell paidBy={c.paidBy} totalCents={c.totalCents} label={c.name} save={(splits) => savePaidBy(c, splits)} />
                       </TableCell>
                       <TableCell align="right" className="tabular" sx={{ fontWeight: 600 }}>
                         {formatUnitCost(c.unitCostCents)}

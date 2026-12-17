@@ -8,8 +8,10 @@ import LayersOutlined from '@mui/icons-material/LayersOutlined';
 import ScheduleRounded from '@mui/icons-material/ScheduleRounded';
 import ViewInArOutlined from '@mui/icons-material/ViewInArOutlined';
 import WarningAmberRounded from '@mui/icons-material/WarningAmberRounded';
+import PeopleAltOutlined from '@mui/icons-material/PeopleAltOutlined';
+import HandshakeOutlined from '@mui/icons-material/HandshakeOutlined';
 import { Alert, Box, Button, ButtonBase, Card, Divider, Stack, Typography } from '@mui/material';
-import type { ReactElement } from 'react';
+import { useState, type ReactElement } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import type { DashboardSummaryDto } from '../../contract';
 import { ColorDot } from '../../components/color';
@@ -19,6 +21,7 @@ import { EmptyState, ErrorState, LoadingState, PageHeader } from '../../componen
 import { useDashboard } from '../../hooks/queries';
 import { formatCents, formatDate, formatFilamentCount, formatGrams } from '../../lib/format';
 import { errorMessage } from '../../services/api';
+import { BalancePill, RecentSettlements, SettleDebtDialog } from '../persons/PersonsPage';
 import { tokens } from '../../theme/theme';
 
 /** Bobinas visíveis no card «Stock de filamentos» (o resto com scroll) e a altura de cada uma. */
@@ -28,6 +31,9 @@ const SPOOL_ROW_PX = 32;
 export function DashboardPage() {
   const { data, isLoading, error, refetch } = useDashboard();
   const navigate = useNavigate();
+  const [settle, setSettle] = useState(false);
+  const persons = data?.persons ?? [];
+  const recentSettlements = data?.recentSettlements ?? [];
 
   const actions = (
     <>
@@ -218,8 +224,93 @@ export function DashboardPage() {
               )}
             </Card>
           </Box>
+
+          <Box sx={{ display: 'grid', gap: 2.5, gridTemplateColumns: { xs: '1fr', lg: '2fr 1fr' }, alignItems: 'start' }}>
+            <Card sx={{ p: { xs: 2.5, md: 3 } }}>
+              <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'flex-start', mb: 2, gap: 2 }}>
+                <Box>
+                  <Typography variant="h3" component="h2">
+                    Valores por pessoa
+                  </Typography>
+                  <Typography variant="subtitle2" sx={{ mt: 0.5 }}>
+                    Quanto pagou cada pessoa (custos, filamentos, máquinas e eletricidade) e o saldo
+                  </Typography>
+                </Box>
+                <Stack direction="row" spacing={1} sx={{ flexShrink: 0, flexWrap: 'wrap', rowGap: 1 }}>
+                  <Button size="small" variant="outlined" startIcon={<HandshakeOutlined />} onClick={() => setSettle(true)} disabled={persons.length < 2}>
+                    Abater dívida
+                  </Button>
+                  <Button size="small" component={Link} to="/parametros/pessoas" sx={{ color: 'text.primary' }}>
+                    Ver pessoas
+                  </Button>
+                </Stack>
+              </Stack>
+              {persons.length === 0 ? (
+                <Typography variant="body2" color="text.secondary" sx={{ py: 2 }}>
+                  Ainda não há pessoas registadas.{' '}
+                  <Link to="/parametros/pessoas" style={{ color: tokens.primary, fontWeight: 600 }}>
+                    Criar pessoas
+                  </Link>
+                </Typography>
+              ) : (
+                <Stack divider={<Divider />}>
+                  {persons.map((p) => (
+                    <ButtonBase
+                      key={p.id}
+                      onClick={() => navigate(`/parametros/pessoas/${p.id}`)}
+                      sx={{ display: 'flex', justifyContent: 'space-between', textAlign: 'left', py: 1.5, gap: 2, borderRadius: 1, '&:hover': { bgcolor: '#fafbfc' } }}
+                    >
+                      <Stack direction="row" spacing={1.5} sx={{ minWidth: 0, alignItems: 'center' }}>
+                        <Box sx={{ width: 36, height: 36, borderRadius: '50%', bgcolor: tokens.primarySoft, color: 'primary.main', display: 'grid', placeItems: 'center', fontWeight: 700, flexShrink: 0 }}>
+                          {p.name.slice(0, 1).toUpperCase()}
+                        </Box>
+                        <Box sx={{ minWidth: 0 }}>
+                          <Typography sx={{ fontWeight: 600 }} noWrap>
+                            {p.name}
+                          </Typography>
+                          <Typography variant="caption" component="div" color="text.secondary">
+                            Custos {formatCents(p.byCategory.costsCents)} · Filamentos {formatCents(p.byCategory.filamentsCents)} · Máquinas {formatCents(p.byCategory.printersCents)} · Eletricidade {formatCents(p.byCategory.electricityCents)}
+                          </Typography>
+                        </Box>
+                      </Stack>
+                      <Stack direction="row" sx={{ alignItems: 'center', gap: 2, flexShrink: 0 }}>
+                        <Box sx={{ textAlign: 'right' }}>
+                          <Typography className="tabular" sx={{ fontWeight: 600, fontSize: '0.95rem' }}>
+                            {formatCents(p.paidTotalCents)}
+                          </Typography>
+                          <Typography variant="caption" component="div">
+                            pagou
+                          </Typography>
+                        </Box>
+                        <BalancePill person={p} />
+                      </Stack>
+                    </ButtonBase>
+                  ))}
+                </Stack>
+              )}
+              <Typography variant="caption" component="p" sx={{ mt: 1.5 }}>
+                O custo de produção das peças não é atribuído a nenhuma pessoa. A eletricidade de cada produção é dividida por quem paga a eletricidade da máquina.
+              </Typography>
+            </Card>
+
+            <Card sx={{ p: { xs: 2.5, md: 3 } }}>
+              <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'flex-start', mb: 2, gap: 2 }}>
+                <Box>
+                  <Typography variant="h3" component="h2">
+                    Abates recentes
+                  </Typography>
+                  <Typography variant="subtitle2" sx={{ mt: 0.5 }}>
+                    Pagamentos entre pessoas (histórico)
+                  </Typography>
+                </Box>
+                <PeopleAltOutlined sx={{ color: 'text.secondary' }} />
+              </Stack>
+              <RecentSettlements settlements={recentSettlements} persons={persons} />
+            </Card>
+          </Box>
         </Stack>
       )}
+      {data && settle && <SettleDebtDialog open persons={persons} onClose={() => setSettle(false)} />}
     </>
   );
 }

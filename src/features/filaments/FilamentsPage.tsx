@@ -22,6 +22,8 @@ import { EmptyState, ErrorState, LoadingState, PageHeader } from '../../componen
 import { keys, useFilaments } from '../../hooks/queries';
 import { formatCents, formatFactor, formatGrams } from '../../lib/format';
 import { api, errorMessage } from '../../services/api';
+import { PaidByCell } from '../../components/PaidByCell';
+import type { SplitDraft } from '../../components/PersonSplitField';
 import { FilamentDialog, StockHistoryDialog, StockMovementDialog } from './FilamentDialogs';
 import { FilamentPurchaseDialog, FilamentsBulkBar } from './FilamentsBulk';
 
@@ -63,6 +65,23 @@ function SpoolCard({
     },
     onError: (e) => toast.error(errorMessage(e)),
   });
+  const saveSpoolPaidBy = async (spool: FilamentDto, splits: SplitDraft[]) => {
+    await api.filaments.update(spool.id, {
+      name: spool.name,
+      brand: spool.brand,
+      materialType: spool.materialType,
+      color: spool.color,
+      colorHex: spool.colorHex,
+      colorCode: spool.colorCode,
+      pricePerKgCents: spool.pricePerKgCents,
+      efficiencyFactor: spool.efficiencyFactor,
+      lowStockThresholdGrams: spool.lowStockThresholdGrams,
+      isActive: spool.isActive,
+      paidBy: splits,
+    });
+    toast.success('Quem pagou atualizado.');
+    await Promise.all([qc.invalidateQueries({ queryKey: keys.filaments }), qc.invalidateQueries({ queryKey: keys.dashboard }), qc.invalidateQueries({ queryKey: keys.persons })]);
+  };
   const close = (fn?: () => void) => () => {
     setAnchor(null);
     fn?.();
@@ -158,6 +177,12 @@ function SpoolCard({
         <Typography variant="body2" className="tabular" sx={{ fontWeight: 500 }}>
           {formatFactor(s.efficiencyFactor)}
         </Typography>
+      </Stack>
+      <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', mt: 0.5 }}>
+        <Typography variant="body2" color="text.secondary">
+          Pago por
+        </Typography>
+        <PaidByCell paidBy={s.paidBy} totalCents={Math.round((s.pricePerKgCents * s.initialWeightGrams) / 1000)} label={s.name} save={(splits) => saveSpoolPaidBy(s, splits)} />
       </Stack>
     </Card>
   );

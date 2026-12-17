@@ -37,6 +37,11 @@ import type {
   PrintStatus,
   PrinterDto,
   PrinterInput,
+  PersonDetailDto,
+  PersonInput,
+  PersonSummaryDto,
+  DebtSettlementDto,
+  DebtSettlementInput,
   ProductDto,
   ProductInput,
   ProductListDto,
@@ -97,6 +102,17 @@ const qs = (params: Record<string, unknown>) => {
 
 export const api = {
   dashboard: () => request<DashboardSummaryDto>('GET', '/api/dashboard/summary'),
+
+  persons: {
+    list: () => request<PersonSummaryDto[]>('GET', '/api/persons'),
+    get: (id: string) => request<PersonDetailDto>('GET', `/api/persons/${id}`),
+    create: (b: PersonInput) => request<PersonSummaryDto>('POST', '/api/persons', b),
+    update: (id: string, b: PersonInput) => request<PersonSummaryDto>('PUT', `/api/persons/${id}`, b),
+    remove: (id: string) => request<void>('DELETE', `/api/persons/${id}`),
+    settlements: () => request<DebtSettlementDto[]>('GET', '/api/persons/settlements'),
+    settle: (b: DebtSettlementInput) => request<DebtSettlementDto>('POST', '/api/persons/settlements', b),
+    removeSettlement: (id: string) => request<void>('DELETE', `/api/persons/settlements/${id}`),
+  },
 
   printers: {
     list: () => request<PrinterDto[]>('GET', '/api/printers'),

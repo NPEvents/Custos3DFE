@@ -34,11 +34,13 @@ test('dashboard distingue vendas realizadas, stock, despesas e eletricidade parc
     recentProducts: [],
     spools: [],
     stockAlerts: [],
+    persons: [],
+    recentSettlements: [],
   });
 
   const html = renderToStaticMarkup(React.createElement(QueryClientProvider, { client },
     React.createElement(MemoryRouter, null, React.createElement(DashboardPage))));
-  for (const text of ['Encomendas por pagar', 'Saldo estimado', 'Total realizado', 'Custo de produção', 'Falta para break-even', 'eletricidade estimada é parcial', 'Processamento e stock estimados não incluídos']) {
+  for (const text of ['Encomendas por pagar', 'Saldo estimado', 'Total realizado', 'Custo de produção', 'Falta para break-even', 'eletricidade estimada é parcial', 'Processamento e stock estimados não incluídos', 'Valores por pessoa', 'Abates recentes']) {
     assert.ok(html.includes(text), `Falta no dashboard: ${text}`);
   }
   const expensesCard = html.slice(html.indexOf('Despesas registadas'), html.indexOf('Total de vendas'));

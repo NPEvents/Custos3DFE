@@ -31,6 +31,8 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { FilamentColorPicker } from '../../components/color';
+import { PersonSplitField, divideEquallyCents, draftFromRefs, splitsSum, type SplitDraft } from '../../components/PersonSplitField';
+import { usePersons } from '../../hooks/queries';
 import { useToast } from '../../components/toast';
 import { DecimalField, FormField, LoadingState } from '../../components/ui';
 import { keys, useMovements } from '../../hooks/queries';
@@ -110,6 +112,7 @@ const emptySpool: SpoolForm = {
 
 export function FilamentDialog({ open, filament, onClose }: { open: boolean; filament: FilamentDto | null; onClose: () => void }) {
   const [form, setForm] = useState<SpoolForm>(emptySpool);
+  const [paidBy, setPaidBy] = useState<SplitDraft[]>([]);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [keepOpen, setKeepOpen] = useState(false);
   const [createdCount, setCreatedCount] = useState(0);
@@ -123,6 +126,7 @@ export function FilamentDialog({ open, filament, onClose }: { open: boolean; fil
     setErrors({});
     setKeepOpen(false);
     setCreatedCount(0);
+    setPaidBy(filament ? draftFromRefs(filament.paidBy) : []);
     setForm(
       filament
         ? {
@@ -164,8 +168,21 @@ export function FilamentDialog({ open, filament, onClose }: { open: boolean; fil
     efficiencyFactor: decimalOr(form.efficiencyFactor, 1.1),
     lowStockThresholdGrams: decimalOr(form.lowStockThreshold, 100),
     isActive: form.isActive,
+    paidBy,
     ...(filament ? {} : { initialWeightGrams: decimalOr(form.initialWeight, 1000) }),
   });
+
+  // Total pago pela bobina: preço por kg × peso inicial (o peso inicial só se edita ao criar)
+  const weightGrams = filament ? filament.initialWeightGrams : decimalOr(form.initialWeight, 1000);
+  const priceCents = eurosTextToCents(form.pricePerKg);
+  const totalCents = priceCents !== null && Number.isFinite(priceCents) && priceCents >= 0 && weightGrams > 0 ? Math.round((priceCents * weightGrams) / 1000) : null;
+  const setPrice = (value: string) => {
+    setForm((s) => ({ ...s, pricePerKg: value }));
+    const cents = eurosTextToCents(value);
+    if (cents !== null && Number.isFinite(cents) && cents >= 0 && weightGrams > 0 && paidBy.length > 0) {
+      setPaidBy(divideEquallyCents(Math.round((cents * weightGrams) / 1000), paidBy.map((p) => p.personId)));
+    }
+  };
 
   const mutation = useMutation({
     mutationFn: async (b: ReturnType<typeof payload>) => {
@@ -204,6 +221,7 @@ export function FilamentDialog({ open, filament, onClose }: { open: boolean; fil
     }
     // O preço não tem valor por omissão: vazio é sempre um erro claro
     if (!form.pricePerKg.trim()) errs.pricePerKgCents = 'Obrigatório: indique o preço por kg.';
+    if (totalCents !== null && b.paidBy.length > 0 && splitsSum(b.paidBy) !== totalCents) errs.paidBy = 'A soma dos valores por pessoa tem de ser igual ao valor da bobina.';
     setErrors(errs);
     if (Object.keys(errs).length === 0) mutation.mutate(b);
   };
@@ -270,7 +288,7 @@ export function FilamentDialog({ open, filament, onClose }: { open: boolean; fil
               slotProps={{ htmlInput: { inputMode: 'numeric', autoComplete: 'off' } }}
             />
           )}
-          <DecimalField label="Preço por kg (€)" placeholder="Ex.: 18,00" {...f('pricePerKg', 'pricePerKgCents', 'Obrigatório.')} />
+          <DecimalField label="Preço por kg (€)" placeholder="Ex.: 18,00" {...f('pricePerKg', 'pricePerKgCents', 'Obrigatório.')} onChange={(e) => setPrice(e.target.value)} />
           <DecimalField label="Fator de eficiência" placeholder="1,1" {...f('efficiencyFactor', 'efficiencyFactor', 'Multiplicador aplicado ao custo (ex.: 1,1)')} />
           <DecimalField
             label="Peso inicial (g)"
@@ -280,6 +298,18 @@ export function FilamentDialog({ open, filament, onClose }: { open: boolean; fil
           />
           <DecimalField label="Aviso de stock baixo (g)" placeholder="100" {...f('lowStockThreshold', 'lowStockThresholdGrams', 'Abaixo deste valor a bobina é sinalizada')} />
         </Box>
+        <PersonSplitField
+          label="Quem pagou a bobina"
+          totalCents={totalCents}
+          splits={paidBy}
+          onChange={setPaidBy}
+          error={errors.paidBy}
+          hint={
+            totalCents !== null
+              ? `Valor da bobina: ${formatNumber(totalCents / 100, 2, 2)} € (preço por kg × peso inicial). Escolha uma ou várias pessoas e divida por elas.`
+              : 'Preencha o preço por kg para o valor ser dividido automaticamente.'
+          }
+        />
         {filament && (
         <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', px: 2, py: 1, borderRadius: 2.5, border: `1px solid ${tokens.border}`, bgcolor: 'background.paper' }}>
           <Typography component="label" htmlFor="spool-active" variant="body2">
