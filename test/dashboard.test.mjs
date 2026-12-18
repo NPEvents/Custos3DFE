@@ -111,6 +111,8 @@ test('uma venda já paga pode ser marcada como por pagar no detalhe', () => {
       React.createElement(ToastProvider, null, React.createElement(Routes, null,
         React.createElement(Route, { path: '/encomendas/:id', element: React.createElement(OrderDetailPage) }))))));
   assert.ok(html.includes('Marcar como por pagar'));
+  // A venda pode ser eliminada a partir do detalhe
+  assert.ok(html.includes('Eliminar venda'));
 });
 
 test('detalhe mostra as notas de cada produto e permite editá-las enquanto não está vendida', () => {

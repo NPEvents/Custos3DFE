@@ -21,7 +21,7 @@ export function OrderDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { data: o, isLoading, error, refetch } = useOrder(id);
-  const { ask, dialog } = useOrderActions(() => navigate(o?.kind === 'stock' ? '/stock' : '/encomendas', { replace: true }));
+  const { ask, dialog } = useOrderActions(() => navigate(o?.kind === 'stock' ? '/stock' : o?.status === 'sold' ? '/vendas' : '/encomendas', { replace: true }));
   const [editingSale, setEditingSale] = useState(false);
   const [editingCosts, setEditingCosts] = useState(false);
   const { askPayment, paymentDialog } = usePaymentAction();
@@ -74,6 +74,11 @@ export function OrderDetailPage() {
                 onClick={() => ask('delete', o)}
               >
                 Eliminar
+              </Button>
+            )}
+            {sold && !isStock && (
+              <Button variant="outlined" startIcon={<DeleteOutlineRounded />} sx={{ color: 'error.main' }} onClick={() => ask('delete', o)}>
+                Eliminar venda
               </Button>
             )}
           </>

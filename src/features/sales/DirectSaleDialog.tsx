@@ -120,7 +120,7 @@ export function DirectSaleDialog({ onClose, sale }: { onClose: () => void; sale?
           <Typography variant="body2">
             {editing
               ? 'Os produtos que saem da venda (ou unidades a menos) voltam ao stock; os novos (ou unidades a mais) saem do stock.'
-              : 'A venda é definitiva e retira as unidades escolhidas do stock.'}
+              : 'A venda retira as unidades escolhidas do stock. Depois pode eliminá-la se for preciso.'}
           </Typography>
           {!editing && (
             <>

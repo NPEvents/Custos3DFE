@@ -1,3 +1,4 @@
+import DeleteOutlineRounded from '@mui/icons-material/DeleteOutlineRounded';
 import EditOutlined from '@mui/icons-material/EditOutlined';
 import EuroRounded from '@mui/icons-material/EuroRounded';
 import InventoryOutlined from '@mui/icons-material/Inventory2Outlined';
@@ -111,6 +112,9 @@ function RowActions({ o, ask, askPayment, onEdit }: { o: OrderDto; ask: ReturnTy
           setAnchor(null);
           ask(s, o);
         })}
+        <MenuItem onClick={() => { setAnchor(null); ask('delete', o); }} sx={{ color: 'error.main' }}>
+          <DeleteOutlineRounded fontSize="small" /> Eliminar venda
+        </MenuItem>
       </Menu>
     </>
   );
@@ -293,7 +297,7 @@ export function SalesPage() {
               {isMobile ? (
                 <Stack divider={<Divider />}>
                   {data.items.map((o) => (
-                    <Stack key={o.id} direction="row" sx={{ p: 2, justifyContent: 'space-between', gap: 1 }} onClick={() => navigate(`/encomendas/${o.id}`)}>
+                    <Stack key={o.id} direction="row" sx={{ p: 2, justifyContent: 'space-between', gap: 1, alignItems: 'center' }} onClick={() => navigate(`/encomendas/${o.id}`)}>
                       <Box sx={{ minWidth: 0 }}>
                         <Typography sx={{ fontWeight: 600 }} noWrap>
                           {formatOrderNumber(o.number)} · {o.customerName}
@@ -303,14 +307,19 @@ export function SalesPage() {
                         </Typography>
                         {!o.paid && <Typography variant="caption" color="warning.main">Falta pagamento</Typography>}
                       </Box>
-                      <Box sx={{ textAlign: 'right' }}>
-                        <Typography className="tabular" sx={{ fontWeight: 600 }}>
-                          {formatCents(o.totalCents)}
-                        </Typography>
-                        <Typography variant="caption" className="tabular" sx={{ color: o.profitCents < 0 ? 'error.main' : 'success.main' }}>
-                          ganho {formatCents(o.profitCents)}
-                        </Typography>
-                      </Box>
+                      <Stack direction="row" sx={{ alignItems: 'center', gap: 1 }}>
+                        <Box sx={{ textAlign: 'right' }}>
+                          <Typography className="tabular" sx={{ fontWeight: 600 }}>
+                            {formatCents(o.totalCents)}
+                          </Typography>
+                          <Typography variant="caption" className="tabular" sx={{ color: o.profitCents < 0 ? 'error.main' : 'success.main' }}>
+                            ganho {formatCents(o.profitCents)}
+                          </Typography>
+                        </Box>
+                        <Box onClick={(e) => e.stopPropagation()}>
+                          <RowActions o={o} ask={ask} askPayment={askPayment} onEdit={setEditing} />
+                        </Box>
+                      </Stack>
                     </Stack>
                   ))}
                 </Stack>

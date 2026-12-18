@@ -14,7 +14,9 @@ import { SpoolShortageAlert } from './SpoolShortageAlert';
 type Action = OrderStatus | 'delete';
 
 const label = (s: OrderStatus, kind: OrderKind = 'order') => `«${statusLabel(s, kind)}»`;
-const nameOf = (o: OrderDto) => `${o.kind === 'stock' ? 'O stock' : 'A encomenda'} ${formatOrderNumber(o.number)}`;
+const isSale = (o: OrderDto) => o.status === 'sold';
+const nameOf = (o: OrderDto) => `${o.kind === 'stock' ? 'O stock' : isSale(o) ? 'A venda' : 'A encomenda'} ${formatOrderNumber(o.number)}`;
+const deletedLabel = (o: OrderDto) => (o.kind === 'stock' ? 'Stock eliminado.' : isSale(o) ? 'Venda eliminada.' : 'Encomenda eliminada.');
 const products = (n: number) => (n === 1 ? '1 produto' : `${n} produtos`);
 
 export function initialStockQuantities(items: OrderSalePreviewDto['items']): Record<string, number> {
@@ -80,7 +82,7 @@ export function useOrderActions(onDeleted?: () => void) {
       return api.orders.setStatus(order.id, action, saleId ? preview.data?.items.map((item) => ({ itemId: item.itemId, quantity: quantities[item.itemId]! })) : undefined, action === 'sold' ? payment === 'paid' : undefined);
     },
     onSuccess: async (updated, { action, order }) => {
-      toast.success(action === 'delete' ? (order.kind === 'stock' ? 'Stock eliminado.' : 'Encomenda eliminada.') : `${nameOf(order)} passou a ${label(action, order.kind)}.`);
+      toast.success(action === 'delete' ? deletedLabel(order) : `${nameOf(order)} passou a ${label(action, order.kind)}.`);
       setTarget(null);
       if (action === 'delete') onDeleted?.();
       // A eliminada já não existe: não volta a ser pedida
@@ -97,7 +99,7 @@ export function useOrderActions(onDeleted?: () => void) {
   const dialog = (
     <ConfirmDialog
       open={!!target}
-      title={action === 'delete' ? (o?.kind === 'stock' ? 'Eliminar stock?' : 'Eliminar encomenda?') : o?.kind === 'stock' ? 'Mudar o estado do stock?' : 'Mudar o estado da encomenda?'}
+      title={action === 'delete' ? (o?.kind === 'stock' ? 'Eliminar stock?' : isSale(o!) ? 'Eliminar venda?' : 'Eliminar encomenda?') : o?.kind === 'stock' ? 'Mudar o estado do stock?' : 'Mudar o estado da encomenda?'}
       confirmLabel={action === 'delete' ? 'Eliminar' : action ? `Sim, passar a ${label(action, o?.kind)}` : ''}
       danger={action === 'delete'}
       busy={mutation.isPending}
@@ -107,10 +109,16 @@ export function useOrderActions(onDeleted?: () => void) {
     >
       {o && action === 'delete' && o.kind === 'stock' && (
         <>
-          O stock <b>{formatOrderNumber(o.number)}</b> e os seus produtos serão eliminados. O filamento gasto volta às bobinas. Os produtos do catálogo não são afetados.
+          O stock <b>{formatOrderNumber(o.number)}</b> e os seus produtos serão eliminados. Os produtos do catálogo não são afetados.
         </>
       )}
-      {o && action === 'delete' && o.kind !== 'stock' && (
+      {o && action === 'delete' && o.kind !== 'stock' && isSale(o) && (
+        <>
+          A venda <b>{formatOrderNumber(o.number)}</b> de <b>{o.customerName}</b> e os seus produtos serão eliminados. A venda sai de Vendas e dos
+          indicadores. Os produtos do catálogo não são afetados.
+        </>
+      )}
+      {o && action === 'delete' && o.kind !== 'stock' && !isSale(o) && (
         <>
           A encomenda <b>{formatOrderNumber(o.number)}</b> de <b>{o.customerName}</b> e os seus produtos serão eliminados. Os produtos do catálogo não são
           afetados.

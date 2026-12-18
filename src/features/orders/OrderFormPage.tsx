@@ -445,7 +445,7 @@ export function OrderFormPage({ kind = 'order' }: { kind?: OrderKind }) {
 
       {sold && (
         <Alert severity="info" sx={{ mb: 2.5, borderRadius: 3 }}>
-          Esta venda é definitiva e não pode ser alterada.
+          Esta venda não pode ser alterada. Pode eliminá-la se for preciso.
         </Alert>
       )}
 
